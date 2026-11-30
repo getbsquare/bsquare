@@ -136,13 +136,20 @@ the [A2UI guide](https://github.com/getbsquare/bsquare/blob/main/docs/a2ui.md).
 The widget dispatches a `bsquare-widget-message` DOM event (`event.detail`
 holds `{ type, data, timestamp }`) and calls `onHostMessage` for each of these:
 
-| `type`                   | When                                     |
-| ------------------------ | ---------------------------------------- |
-| `host-action-executing`  | A page action is about to run.           |
-| `host-action-completed`  | A page action returned (with `result`).  |
-| `host-action-error`      | A page action threw (with `error`).      |
-| `host-actions-updated`   | A page action was registered or removed. |
-| `new_conversation`       | The user reset the chat.                 |
+| `type`                  | When (`data`)                                                    |
+| ----------------------- | ---------------------------------------------------------------- |
+| `widget-mounted`        | The widget rendered (`theme`, `apiUrl`).                         |
+| `widget-minimized`      | The user collapsed the chat to its launcher.                     |
+| `widget-maximized`      | The user opened it again.                                        |
+| `widget-unmounting`     | The widget is being removed.                                     |
+| `message-sending`       | The user sent a message (`content`), before the request.         |
+| `message-sent`          | The request for that message finished (`content`).               |
+| `messages-updated`      | The conversation changed (`messageCount`, `lastMessage`).        |
+| `new_conversation`      | The user reset the chat.                                         |
+| `host-action-executing` | A page action is about to run (`action`, `params`).              |
+| `host-action-completed` | A page action returned (`action`, `params`, `result`).           |
+| `host-action-error`     | A page action threw (`action`, `params`, `error`).               |
+| `host-actions-updated`  | A page action was registered or removed (`actions`).             |
 
 ## Instance methods
 

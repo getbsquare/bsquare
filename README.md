@@ -15,7 +15,7 @@ host page's DOM through **host actions**. It can also render interactive
 | `bsquare-widget` (npm) | `packages/widget` | `npm i bsquare-widget`   |
 | `getbsquare` (pip)     | `packages/host`   | `pip install getbsquare` |
 
-`getbsquare` 0.2 needs PydanticAI 1.x: install it with `pip install getbsquare "pydantic-ai<2"`.
+`getbsquare` works with PydanticAI 1.x and 2.x. The examples use 1.x model names, so `pip install getbsquare "pydantic-ai<2"` runs them as written.
 
 ## 60-second tour
 

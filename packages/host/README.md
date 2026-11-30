@@ -18,8 +18,10 @@ over [AG-UI](https://docs.ag-ui.com):
 pip install getbsquare "pydantic-ai<2" uvicorn
 ```
 
-`getbsquare` 0.2 works with **PydanticAI 1.x**. PydanticAI 2.x removed
-`Agent.to_ag_ui()`, which `mount_agent_app` uses, so pin `pydantic-ai<2` for now.
+`getbsquare` 0.2.2+ works with **PydanticAI 1.x and 2.x** and any Starlette
+version. The examples here use PydanticAI 1.x model names such as
+`google-gla:gemini-2.5-flash`, so the command above pins `<2` to match them.
+On 2.x, use your provider's 2.x model name instead.
 
 ## Quick start
 
@@ -154,7 +156,7 @@ def show_products(category: str = ""):
 ## Deployment notes
 
 - **Run a single worker process.** The page-action handshake keeps pending calls in memory, so the result POST must reach the same process that is waiting for it. With several workers (`--workers 4`, or several replicas behind a load balancer), results can land in the wrong process and every page action times out.
-- **Behind a TLS-terminating proxy**, start uvicorn with `--proxy-headers --forwarded-allow-ips "*"`. Otherwise the `/agent` → `/agent/` redirect points at `http://`, and browsers block it as mixed content.
+- **Behind a TLS-terminating proxy**, start uvicorn with `--proxy-headers --forwarded-allow-ips "*"` so the app sees the real scheme and host. (Before 0.2.2, `/agent` redirected to `/agent/`, and without these flags the redirect pointed at `http://` and was blocked as mixed content.)
 - **Choose a model you control the lifecycle of.** Hosted models get retired, and a retired model makes every request fail. The widget shows "something went wrong", and the backend logs the provider's error. Make the model name an environment variable, as in the examples.
 
 ## License
