@@ -1194,3 +1194,21 @@ describe('fix round 2: T4 nested dialogs', () => {
     expect(inertNow()).toEqual(initial);
   });
 });
+
+describe('fix round 2: T5 date limits and offsets', () => {
+  it('rejects year 0000 and offsets beyond ±14:00 or with minutes > 59', async () => {
+    const { toInputValue } = await import('./A2UIInputs');
+    expect(toInputValue('0000-01-01', 'date')).toBe('');
+    expect(toInputValue('0000-01-01T10:00', 'datetime-local')).toBe('');
+    expect(toInputValue('0001-01-01', 'date')).toBe('0001-01-01');
+    expect(toInputValue('9999-12-31', 'date')).toBe('9999-12-31');
+    expect(toInputValue('2026-12-01T14:30+99:99', 'datetime-local')).toBe('');
+    expect(toInputValue('2026-12-01T14:30+14:01', 'datetime-local')).toBe('');
+    expect(toInputValue('2026-12-01T14:30-15', 'datetime-local')).toBe('');
+    expect(toInputValue('14:30+05:60', 'time')).toBe('');
+    expect(toInputValue('2026-12-01T14:30+14:00', 'datetime-local')).toBe('2026-12-01T14:30');
+    expect(toInputValue('2026-12-01T14:30-1200', 'datetime-local')).toBe('2026-12-01T14:30');
+    expect(toInputValue('2026-12-01T14:30+05', 'datetime-local')).toBe('2026-12-01T14:30');
+    expect(toInputValue('14:30:00.5Z', 'time')).toBe('14:30');
+  });
+});

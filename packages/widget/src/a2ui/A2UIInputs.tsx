@@ -155,19 +155,28 @@ export function dateTimeKind(enableDate: unknown, enableTime: unknown): DateTime
 }
 
 // Anchored ISO 8601 / RFC 3339 shapes only. Seconds, fractions and a Z/offset are accepted and ignored.
-const TIME_PART = '(\\d{2}):(\\d{2})(?::(\\d{2})(?:\\.\\d+)?)?(?:[Zz]|[+-]\\d{2}(?::?\\d{2})?)?';
+const TIME_PART = '(\\d{2}):(\\d{2})(?::(\\d{2})(?:\\.\\d+)?)?([Zz]|[+-]\\d{2}(?::?\\d{2})?)?';
 const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME_ONLY_RE = new RegExp(`^${TIME_PART}$`);
 const DATE_TIME_RE = new RegExp(`^(\\d{4})-(\\d{2})-(\\d{2})[Tt ]${TIME_PART}$`);
 
 function validDate(y: string, m: string, d: string): string | null {
+  if (+y < 1) return null; // <input type="date"> holds years 0001–9999
   const dt = new Date(0);
   dt.setUTCFullYear(+y, +m - 1, +d); // not Date.UTC: it maps years 0–99 to 1900–1999
   return dt.getUTCFullYear() === +y && dt.getUTCMonth() === +m - 1 && dt.getUTCDate() === +d ? `${y}-${m}-${d}` : null;
 }
 
-function validTime(h: string, min: string, sec?: string): string | null {
-  return +h <= 23 && +min <= 59 && (sec === undefined || +sec <= 59) ? `${h}:${min}` : null;
+/** A `Z` or `±HH[[:]MM]` suffix within ±14:00, minutes ≤ 59 (absent is fine). */
+function validOffset(tz?: string): boolean {
+  if (!tz || tz === 'Z' || tz === 'z') return true;
+  const hours = +tz.slice(1, 3);
+  const minutes = tz.length > 3 ? +tz.slice(-2) : 0;
+  return minutes <= 59 && hours * 60 + minutes <= 14 * 60;
+}
+
+function validTime(h: string, min: string, sec?: string, tz?: string): string | null {
+  return +h <= 23 && +min <= 59 && (sec === undefined || +sec <= 59) && validOffset(tz) ? `${h}:${min}` : null;
 }
 
 /** Parse a strict ISO 8601 date, time, or date-time string. Anything else → null. */
@@ -181,13 +190,13 @@ export function parseIsoDateTime(v: unknown): { date?: string; time?: string } |
   }
   m = TIME_ONLY_RE.exec(s);
   if (m) {
-    const time = validTime(m[1], m[2], m[3]);
+    const time = validTime(m[1], m[2], m[3], m[4]);
     return time ? { time } : null;
   }
   m = DATE_TIME_RE.exec(s);
   if (m) {
     const date = validDate(m[1], m[2], m[3]);
-    const time = validTime(m[4], m[5], m[6]);
+    const time = validTime(m[4], m[5], m[6], m[7]);
     return date && time ? { date, time } : null;
   }
   return null;
