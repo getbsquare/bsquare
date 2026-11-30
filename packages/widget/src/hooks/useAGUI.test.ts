@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useAGUI } from './useAGUI';
+import { useAGUI, RUN_ERROR_TEXT } from './useAGUI';
 
 // --- helpers ---------------------------------------------------------------
 
@@ -263,5 +263,64 @@ describe('useAGUI A2UI', () => {
 
     const shown = result.current.messages.find((m: any) => m.display === 'Add to cart');
     expect(shown).toBeTruthy();
+  });
+});
+
+// --- run failures ------------------------------------------------------------
+
+describe('useAGUI run failures', () => {
+  const errors = (msgs: any[]) => msgs.filter((m) => m.error);
+
+  it('shows a generic error message on RUN_ERROR and keeps it out of the agent history', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fetchMock = installFetch([{ type: 'RUN_STARTED' }, { type: 'RUN_ERROR', message: 'status_code: 410, secret internals' }]);
+    const { result } = renderHook(() => useAGUI('http://x'));
+    await act(async () => {
+      await result.current.sendMessage('hi');
+    });
+    const shown = errors(result.current.messages);
+    expect(shown).toHaveLength(1);
+    expect(shown[0].content).toBe(RUN_ERROR_TEXT);
+    expect(shown[0].content).not.toContain('410');
+    expect(result.current.isLoading).toBe(false);
+
+    await act(async () => {
+      await result.current.sendMessage('again');
+    });
+    const sent = JSON.parse(fetchMock.mock.calls[1][1].body).messages.map((m: any) => m.content);
+    expect(sent).not.toContain(RUN_ERROR_TEXT);
+    err.mockRestore();
+  });
+
+  it('reports a stream that closes without RUN_FINISHED', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    installFetch([{ type: 'RUN_STARTED' }, { type: 'TEXT_MESSAGE_CONTENT', delta: 'partial' }]);
+    const { result } = renderHook(() => useAGUI('http://x'));
+    await act(async () => {
+      await result.current.sendMessage('hi');
+    });
+    expect(errors(result.current.messages)).toHaveLength(1);
+    expect(result.current.isLoading).toBe(false);
+    err.mockRestore();
+  });
+
+  it('reports a network failure', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    (globalThis as any).fetch = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+    const { result } = renderHook(() => useAGUI('http://x'));
+    await act(async () => {
+      await result.current.sendMessage('hi');
+    });
+    expect(errors(result.current.messages)).toHaveLength(1);
+    err.mockRestore();
+  });
+
+  it('adds no error message to a normal run', async () => {
+    installFetch([{ type: 'RUN_STARTED' }, { type: 'TEXT_MESSAGE_CONTENT', delta: 'ok' }, { type: 'RUN_FINISHED' }]);
+    const { result } = renderHook(() => useAGUI('http://x'));
+    await act(async () => {
+      await result.current.sendMessage('hi');
+    });
+    expect(errors(result.current.messages)).toHaveLength(0);
   });
 });

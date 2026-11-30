@@ -683,6 +683,12 @@ class BSquareAssistant {
   color: #c7d0db;
 }
 
+/* Run failure notice */
+.bsquare-widget-error {
+  color: var(--text-secondary); font-size: 13.5px;
+  border-left: 2px solid #e5484d; padding-left: 9px;
+}
+
 /* A2UI surfaces (agent-rendered UI, basic catalog) */
 .bsquare-widget-bubble:has(> .a2ui-surface) { width: 100%; }
 .a2ui-surface { display: flex; flex-direction: column; gap: 8px; width: 100%; font-size: 13.5px; }
