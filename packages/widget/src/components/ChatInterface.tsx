@@ -3,6 +3,7 @@ import { useAGUI } from '../hooks/useAGUI';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import InlineChart from './InlineChart';
+import A2UISurface from '../a2ui/A2UISurface';
 
 // ---- Brand mark + icons (Lucide-style, inherit currentColor) -------------
 const BrandMark = ({ size = 30, className }: { size?: number; className?: string }) => (
@@ -74,7 +75,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ apiUrl, sessionId, theme 
   const [isMinimized, setIsMinimized] = useState(false);
   const [input, setInput] = useState('');
   const [showNewConversationConfirm, setShowNewConversationConfirm] = useState(false);
-  const { messages, sendMessage, isLoading, startNewSession } = useAGUI(apiUrl, apiToken, tenantId, hostActions, onExecuteHostAction);
+  const { messages, sendMessage, sendA2UIAction, updateSurfaceData, isLoading, startNewSession } = useAGUI(apiUrl, apiToken, tenantId, hostActions, onExecuteHostAction);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [showChartModal, setShowChartModal] = useState(false);
@@ -274,6 +275,17 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ apiUrl, sessionId, theme 
               return true;
             })
             .map((message) => {
+              if (message.uiBlock?.type === 'a2ui') {
+                return (
+                  <AgentRow key={message.message_id}>
+                    <A2UISurface
+                      surface={message.uiBlock.surface}
+                      onAction={(action, label) => { if (!isLoading) sendA2UIAction(action, label); }}
+                      onDataChange={updateSurfaceData}
+                    />
+                  </AgentRow>
+                );
+              }
               if (message.role === 'tool') {
                 const m: any = message as any;
                 if (m.uiBlock && m.uiBlock.type === 'chart') {
@@ -310,8 +322,8 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ apiUrl, sessionId, theme 
               }
               if (message.role === 'user') {
                 return (
-                  <div key={message.message_id} className="bsquare-widget-message user">
-                    {message.content}
+                  <div key={message.message_id} className={`bsquare-widget-message user${message.display ? ' action' : ''}`}>
+                    {message.display || message.content}
                   </div>
                 );
               }

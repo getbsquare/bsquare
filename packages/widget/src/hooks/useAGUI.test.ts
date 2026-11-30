@@ -220,3 +220,48 @@ describe('useAGUI message rendering', () => {
     expect(result.current.getSessionInfo().sessionId).toBeTruthy();
   });
 });
+
+// --- A2UI surfaces ---------------------------------------------------------
+
+describe('useAGUI A2UI', () => {
+  const V = 'v0.9.1';
+  const surfaceEvent = {
+    type: 'CUSTOM',
+    name: 'a2ui',
+    value: [
+      { version: V, createSurface: { surfaceId: 'p1', catalogId: 'basic', sendDataModel: true } },
+      { version: V, updateComponents: { surfaceId: 'p1', components: [{ id: 'root', component: 'Text', text: { path: '/t' } }] } },
+      { version: V, updateDataModel: { surfaceId: 'p1', value: { t: 'hello' } } },
+    ],
+  };
+
+  it('turns a CUSTOM a2ui event into a surface message and keeps it out of the agent history', async () => {
+    const fetchMock = installFetch([{ type: 'RUN_STARTED' }, surfaceEvent, { type: 'RUN_FINISHED' }]);
+    const { result } = renderHook(() => useAGUI('http://x'));
+    await act(async () => {
+      await result.current.sendMessage('show me');
+    });
+
+    const surfaceMsg = result.current.messages.find((m: any) => m.uiBlock?.type === 'a2ui') as any;
+    expect(surfaceMsg.uiBlock.surface).toMatchObject({ surfaceId: 'p1', dataModel: { t: 'hello' } });
+
+    await act(async () => {
+      await result.current.sendA2UIAction(
+        { name: 'add_to_cart', surfaceId: 'p1', sourceComponentId: 'b', timestamp: 't', context: { product: 'Tent' } },
+        'Add to cart',
+      );
+    });
+
+    const body = JSON.parse(fetchMock.mock.calls[1][1].body);
+    const sent = body.messages.map((m: any) => m.content);
+    expect(sent).not.toContain('');
+    const last = body.messages[body.messages.length - 1];
+    expect(last.role).toBe('user');
+    const payload = JSON.parse(last.content.replace(/^A2UI action:/, ''));
+    expect(payload.action.context).toEqual({ product: 'Tent' });
+    expect(payload.dataModel).toEqual({ t: 'hello' }); // sendDataModel: true
+
+    const shown = result.current.messages.find((m: any) => m.display === 'Add to cart');
+    expect(shown).toBeTruthy();
+  });
+});
