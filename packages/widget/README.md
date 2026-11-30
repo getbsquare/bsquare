@@ -113,7 +113,8 @@ inside one part of the page, use `{ actions: [...], root: "#app" }`.
 On the backend, register the same list with `page_tools.register(agent, [...])`
 from `getbsquare`. Password and card fields are never read. Mark parts of your
 page with `data-bsquare-ignore` to hide them from the agent, and with
-`data-bsquare-private` to hide field values and text. Targets from the model
+`data-bsquare-private` to hide everything but the names of the controls in a
+section. Targets from the model
 are refs, names or labels, never CSS selectors. Details, privacy rules and
 security notes are in the
 [page actions guide](https://github.com/getbsquare/bsquare/blob/main/docs/page-actions.md#built-in-page-actions).
