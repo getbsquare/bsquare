@@ -115,8 +115,12 @@ def host_action_proxy(timeout: float = 5.0, auto_format: bool = False):
 
             logger.debug(f"Host Action: Using tool_call_id: {tool_call_id}")
 
-            # Set up waiting mechanism using unique tool_call_id
+            # Set up waiting mechanism using unique tool_call_id. The widget may have
+            # posted the result already (it runs the action on TOOL_CALL_END, which can
+            # beat this tool starting): if so, wake immediately instead of timing out.
             pending_host_actions[tool_call_id] = asyncio.Event()
+            if tool_call_id in host_action_results:
+                pending_host_actions[tool_call_id].set()
 
             # Extract parameters from function signature
             sig = _orig_sig
