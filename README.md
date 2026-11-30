@@ -111,6 +111,7 @@ instantly. See the [A2UI guide](docs/a2ui.md).
 ## Examples
 
 - `examples/store-demo` — an outdoor-gear store the agent drives, with A2UI product cards ([live](https://store-demo.getbsquare.com/)).
+- `examples/page-actions` — an ordinary cabin-booking page the agent reads and fills in with the built-in page actions, with no handlers.
 - `examples/single-agent` — full Docker Compose demo.
 - `examples/multi-tenant` — one bundle, many tenants via a transparent dispatcher.
 

@@ -18,5 +18,6 @@ takes you from nothing to an agent acting on your own page in about ten minutes.
 ## Examples
 
 - **[`examples/store-demo`](../examples/store-demo):** an outdoor-gear store the agent drives, with product cards. [Live](https://store-demo.getbsquare.com/).
+- **[`examples/page-actions`](../examples/page-actions):** an ordinary cabin-booking page the agent reads and fills in, with no handlers.
 - **[`examples/single-agent`](../examples/single-agent):** the smallest complete setup.
 - **[`examples/multi-tenant`](../examples/multi-tenant):** one widget bundle, several agents, routed per tenant.
