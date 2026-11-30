@@ -724,6 +724,9 @@ class BSquareAssistant {
 
 /* A2UI surfaces (agent-rendered UI, basic catalog) */
 .bsquare-widget-bubble:has(> .a2ui-surface) { width: 100%; }
+/* An agent row is align-self: flex-start (shrink-to-fit), so the bubble's 100% was 100% of a
+   shrink-wrapped row. Rows holding a surface stretch to the chat column; text rows are unchanged. */
+.bsquare-widget-message.assistant:has(> .bsquare-widget-bubble > .a2ui-surface) { align-self: stretch; width: 100%; }
 .a2ui-surface { display: flex; flex-direction: column; gap: 8px; width: 100%; font-size: 13.5px; }
 .a2ui-row, .a2ui-column, .a2ui-list { gap: 8px; min-width: 0; }
 .a2ui-text { margin: 0; color: var(--text-primary); line-height: 1.4; }
@@ -779,8 +782,10 @@ class BSquareAssistant {
   border: 1px solid var(--border-primary); background: transparent; color: var(--text-primary);
   transition: background 0.15s, border-color 0.15s;
 }
-.a2ui-chip:hover:not(:disabled) { border-color: var(--accent-soft-border); background: var(--accent-soft); }
+/* Hover for unselected chips only; a selected chip keeps its solid fill and gets its own hover. */
+.a2ui-chip:hover:not(:disabled):not([aria-pressed='true']) { border-color: var(--accent-soft-border); background: var(--accent-soft); }
 .a2ui-chip[aria-pressed='true'] { background: var(--accent-primary); border-color: var(--accent-primary); color: var(--accent-text); }
+.a2ui-chip[aria-pressed='true']:hover:not(:disabled) { background: var(--accent-primary-hover); border-color: var(--accent-primary-hover); }
 .a2ui-chip:disabled { cursor: default; opacity: 0.7; }
 .a2ui-slider-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .a2ui-slider-value { margin-left: auto; font-family: var(--font-mono); font-size: 12px; color: var(--text-primary); }
