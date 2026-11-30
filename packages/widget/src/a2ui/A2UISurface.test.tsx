@@ -724,3 +724,58 @@ describe('fix round 1: R3 Modal trigger', () => {
   });
 });
 
+describe('fix round 1: R6 Stepper', () => {
+  it('writes the clamped value back once so the display and the model agree', () => {
+    const onDataChange = vi.fn();
+    const surface = surfaceOf([
+      { id: 'root', component: 'Column', children: ['hi', 'missing', 'junk', 'ok'] },
+      { id: 'hi', component: 'Stepper', max: 9, value: { path: '/hi' } },
+      { id: 'missing', component: 'Stepper', value: { path: '/missing' } },
+      { id: 'junk', component: 'Stepper', min: 2, value: { path: '/junk' } },
+      { id: 'ok', component: 'Stepper', value: { path: '/ok' } },
+    ], { hi: 20, junk: 'lots', ok: 3 });
+    const { rerender } = render(<A2UISurface surface={surface} onDataChange={onDataChange} />);
+    expect(onDataChange.mock.calls).toEqual([['s', '/hi', 9], ['s', '/missing', 1], ['s', '/junk', 2]]);
+    rerender(<A2UISurface surface={{ ...surface }} onDataChange={onDataChange} />);
+    expect(onDataChange).toHaveBeenCalledTimes(3);
+  });
+
+  it('sends what it shows: a sibling Button gets the clamped quantity', () => {
+    const onAction = vi.fn();
+    const initial = surfaceOf([
+      { id: 'root', component: 'Row', children: ['qty', 'add'] },
+      { id: 'qty', component: 'Stepper', max: 9, value: { path: '/qty' } },
+      { id: 'add', component: 'Button', child: 'l', action: { event: { name: 'add', context: { quantity: { path: '/qty' } } } } },
+      { id: 'l', component: 'Text', text: 'Add' },
+    ], { qty: 20 });
+    const Harness = () => {
+      const [s, set] = React.useState(initial);
+      return <A2UISurface surface={s} onAction={onAction} onDataChange={(_, p, v) => set(x => ({ ...x, dataModel: setAtPointer(x.dataModel, p, v) }))} />;
+    };
+    render(<Harness />);
+    expect(screen.getByText('9')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(onAction.mock.calls[0][0].context).toEqual({ quantity: 9 });
+  });
+
+  it('steps exactly: keeps the value\'s fraction, handles tiny and scientific steps, falls back to 1', () => {
+    const onDataChange = vi.fn();
+    render(<A2UISurface onDataChange={onDataChange} surface={surfaceOf([
+      { id: 'root', component: 'Column', children: ['frac', 'tiny', 'dec', 'bad', 'neg'] },
+      { id: 'frac', component: 'Stepper', label: 'Frac', min: 0, step: 1, value: { path: '/frac' } },
+      { id: 'tiny', component: 'Stepper', label: 'Tiny', min: 0, step: 1e-7, value: { path: '/tiny' } },
+      { id: 'dec', component: 'Stepper', label: 'Dec', min: 0, step: 0.1, value: { path: '/dec' } },
+      { id: 'bad', component: 'Stepper', label: 'Bad', min: 0, step: 'abc', value: { path: '/bad' } },
+      { id: 'neg', component: 'Stepper', label: 'Neg', min: 0, step: -2, value: { path: '/neg' } },
+    ], { frac: 2.5, tiny: 0, dec: 0.2, bad: 4, neg: 4 })} />);
+    const inc = (name: string) => fireEvent.click(within(screen.getByRole('group', { name })).getByRole('button', { name: 'Increase' }));
+    const dec = (name: string) => fireEvent.click(within(screen.getByRole('group', { name })).getByRole('button', { name: 'Decrease' }));
+    inc('Frac'); expect(onDataChange).toHaveBeenLastCalledWith('s', '/frac', 3.5);
+    dec('Frac'); expect(onDataChange).toHaveBeenLastCalledWith('s', '/frac', 1.5);
+    inc('Tiny'); expect(onDataChange).toHaveBeenLastCalledWith('s', '/tiny', 1e-7);
+    inc('Dec'); expect(onDataChange).toHaveBeenLastCalledWith('s', '/dec', 0.3);
+    inc('Bad'); expect(onDataChange).toHaveBeenLastCalledWith('s', '/bad', 5);
+    inc('Neg'); expect(onDataChange).toHaveBeenLastCalledWith('s', '/neg', 5);
+  });
+});
+

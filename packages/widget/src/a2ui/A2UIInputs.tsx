@@ -3,7 +3,7 @@
 // Plain React components: A2UISurface resolves bindings and passes plain values.
 // `onChange` is undefined when the value is a literal (unbound): the control is then read-only.
 // Bad input (wrong type, out of range, unparseable date) is clamped or ignored, never thrown.
-import React, { useId } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 
 export interface ChoiceOption {
   label: string;
@@ -212,7 +212,20 @@ export interface StepperProps {
   style?: React.CSSProperties;
 }
 
-const decimals = (n: number) => (String(n).split('.')[1] || '').length;
+const MAX_DECIMALS = 10;
+
+/** Decimal places of a number, including ones written in scientific notation (1e-7 → 7). */
+export function decimals(n: number): number {
+  if (!Number.isFinite(n)) return 0;
+  const [mantissa, exp] = n.toExponential().split('e');
+  return Math.max(0, (mantissa.split('.')[1] || '').length - Number(exp));
+}
+
+/** `value + dir * step`, exact for decimal steps, keeping the value's own fraction, ≤ 10 decimals. */
+export function stepBy(value: number, step: number, dir: 1 | -1): number {
+  const places = Math.min(MAX_DECIMALS, Math.max(decimals(value), decimals(step)));
+  return Number((value + dir * step).toFixed(places));
+}
 
 /** − value + around a bound number (a quantity). min defaults to 1, step to 1. */
 export const A2UIStepper: React.FC<StepperProps> = ({ label, value, min, max, step, onChange, style }) => {
@@ -223,11 +236,24 @@ export const A2UIStepper: React.FC<StepperProps> = ({ label, value, min, max, st
   const s = toNumber(step);
   const inc = s !== undefined && s > 0 ? s : 1;
   const current = clamp(toNumber(value) ?? lo, lo, hi);
-  const places = Math.max(decimals(inc), decimals(lo));
   const move = (dir: 1 | -1) => {
-    const next = clamp(Number((current + dir * inc).toFixed(places)), lo, hi);
-    if (next !== current) onChange?.(next);
+    const next = clamp(stepBy(current, inc, dir), lo, hi);
+    if (Number.isFinite(next) && next !== current) onChange?.(next);
   };
+
+  // What you see is what is sent: a missing, non-numeric or out-of-range bound value is
+  // written back as the number shown, once per distinct bad value.
+  const repaired = useRef<string | null>(null);
+  useEffect(() => {
+    if (!onChange || (typeof value === 'number' && value === current)) {
+      repaired.current = null;
+      return;
+    }
+    const key = `${typeof value}:${String(value)}→${current}`;
+    if (repaired.current === key) return;
+    repaired.current = key;
+    onChange(current);
+  });
 
   return (
     <div role="group" className="a2ui-stepper" style={style}
