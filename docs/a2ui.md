@@ -199,8 +199,9 @@ value, for example `{"product": "Trail Stove", "quantity": 2}`.
 The stepper shows the bound number as it is, so the button sends what the user
 sees. A number outside `min`..`max` is shown unchanged; one press of − or +
 moves it by `step` and brings it into range (a button that can't move it that
-way is disabled). If an item has no `qty`, or one that isn't a number, the
-stepper writes `min` into the data model once, when it first appears. It never
+way is disabled). A numeric string such as `"5"` counts as that number. If an
+item has no `qty`, or one that isn't a number or a numeric string, the stepper
+writes `min` into the data model once, when it first appears. It never
 writes on its own after that.
 
 **Not implemented yet:** Video, AudioPlayer, input validation (`checks`),

@@ -1280,3 +1280,20 @@ describe('fix round 3: Escape in the host page is left to the host page', () => 
     m.cleanup();
   });
 });
+
+describe('fix round 3: a Stepper bound to a numeric string', () => {
+  it('shows and steps it as that number, and does not write min on mount', () => {
+    const { writes } = liveSurface(surfaceOf([{ id: 'root', component: 'Stepper', label: 'Qty', min: 1, max: 9, value: { path: '/qty' } }], { qty: '5' }));
+    expect(within(screen.getByRole('group', { name: 'Qty' })).getByText('5')).toBeTruthy();
+    expect(writes).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Increase' }));
+    expect(writes).toEqual([['/qty', 6]]);
+    fireEvent.click(screen.getByRole('button', { name: 'Decrease' }));
+    expect(writes).toEqual([['/qty', 6], ['/qty', 5]]);
+  });
+
+  it('still writes min once for a string that is not a number', () => {
+    const { writes } = liveSurface(surfaceOf([{ id: 'root', component: 'Stepper', label: 'Qty', min: 2, value: { path: '/qty' } }], { qty: 'five' }));
+    expect(writes).toEqual([['/qty', 2]]);
+  });
+});
