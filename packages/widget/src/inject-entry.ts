@@ -786,6 +786,61 @@ class BSquareAssistant {
 .a2ui-slider-value { font-family: var(--font-mono); font-size: 12px; color: var(--text-primary); }
 .a2ui-slider input[type='range'] { width: 100%; padding: 0; border: none; background: transparent; cursor: pointer; }
 .a2ui-slider input[type='range']:disabled { cursor: default; opacity: 0.6; }
+.a2ui-tabs { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.a2ui-tablist { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--border-primary); }
+.a2ui-tab {
+  font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; white-space: nowrap;
+  padding: 6px 10px; margin-bottom: -1px; border: none; border-bottom: 2px solid transparent;
+  background: transparent; color: var(--text-secondary); border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+.a2ui-tab:hover { color: var(--text-primary); background: var(--accent-soft); }
+.a2ui-tab[aria-selected='true'] { color: var(--text-primary); border-bottom-color: var(--accent-primary); }
+.a2ui-tabpanel { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.a2ui-tab:focus-visible, .a2ui-tabpanel:focus-visible, .a2ui-modal-trigger:focus-visible, .a2ui-modal-close:focus-visible,
+.a2ui-carousel-button:focus-visible, .a2ui-modal:focus-visible {
+  outline: 2px solid var(--accent-primary); outline-offset: 2px;
+}
+.a2ui-modal-trigger { display: flex; flex-direction: column; min-width: 0; }
+.a2ui-modal-trigger[role='button'] { cursor: pointer; border-radius: var(--radius-md); }
+/* Modal: anchored to the chat panel (.bsquare-widget-container), never the host page */
+.a2ui-modal-overlay {
+  position: absolute; inset: 0; z-index: 1100; display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(2px); animation: fadeIn 0.2s ease;
+}
+.a2ui-modal-overlay-fixed { position: fixed; }
+.a2ui-modal {
+  position: relative; width: 100%; max-height: 100%; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--border-primary);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-xl); padding: 14px 16px; font-size: 13.5px;
+}
+.a2ui-modal-body { display: flex; flex-direction: column; gap: 8px; padding-right: 24px; }
+.a2ui-modal-close {
+  position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border: none; border-radius: var(--radius-md);
+  background: none; color: var(--text-secondary); font-size: 18px; line-height: 1; cursor: pointer;
+}
+.a2ui-modal-close:hover { background: var(--bg-secondary); color: var(--text-primary); }
+/* Horizontal List: carousel showing most of one card plus a peek of the next */
+.a2ui-carousel { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.a2ui-carousel-track {
+  position: relative; display: flex; flex-direction: row; overflow-x: auto; scroll-snap-type: x mandatory;
+  scroll-behavior: smooth; overscroll-behavior-x: contain; scrollbar-width: none;
+}
+.a2ui-carousel-track::-webkit-scrollbar { display: none; }
+.a2ui-carousel-item { flex: 0 0 85%; min-width: 0; display: flex; flex-direction: column; scroll-snap-align: start; }
+.a2ui-carousel-item > * { flex: 1 1 auto; }
+.a2ui-carousel-controls { display: flex; justify-content: flex-end; gap: 6px; }
+.a2ui-carousel-button {
+  width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center;
+  font: inherit; font-size: 18px; line-height: 1; cursor: pointer; border-radius: var(--radius-pill);
+  border: 1px solid var(--border-primary); background: var(--bg-secondary); color: var(--text-primary);
+  transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+}
+.a2ui-carousel-button:hover:not(:disabled) { border-color: var(--accent-soft-border); background: var(--accent-soft); }
+.a2ui-carousel-button:disabled { cursor: default; opacity: 0.35; }
+@media (prefers-reduced-motion: reduce) {
+  .a2ui-carousel-track { scroll-behavior: auto; }
+  .a2ui-modal-overlay { animation: none; }
+}
 .bsquare-widget-message.user.action { font-size: 12.5px; opacity: 0.85; }
 .bsquare-widget-message.user.action::before { content: '▸ '; }
 

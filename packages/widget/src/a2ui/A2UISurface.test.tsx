@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import A2UISurface from './A2UISurface';
 import { BASIC_CATALOG_ID, SurfaceState } from './surface';
 
@@ -204,5 +204,186 @@ describe('A2UISurface DateTimeInput', () => {
     const fixed = screen.getByLabelText('Fixed') as HTMLInputElement;
     expect(fixed.value).toBe('2026-01-05');
     expect(fixed.readOnly).toBe(true);
+  });
+});
+
+describe('A2UISurface Tabs', () => {
+  const tabsSurface = () => surfaceOf([
+    { id: 'root', component: 'Tabs', tabs: [
+      { title: 'Specs', child: 'specs' }, { title: { path: '/t2' }, child: 'reviews' }, { title: 'Shipping', child: 'ship' },
+    ] },
+    { id: 'specs', component: 'Text', text: 'Weight 1.2 kg' },
+    { id: 'reviews', component: 'Text', text: 'Great tent' },
+    { id: 'ship', component: 'Text', text: 'Ships in 2 days' },
+  ], { t2: 'Reviews' });
+
+  it('renders a tablist with the first tab active and only its panel', () => {
+    render(<A2UISurface surface={tabsSurface()} />);
+    expect(screen.getByRole('tablist')).toBeTruthy();
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map(t => t.textContent)).toEqual(['Specs', 'Reviews', 'Shipping']);
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    expect(tabs[0].tabIndex).toBe(0);
+    expect(tabs[1].tabIndex).toBe(-1);
+    const panel = screen.getByRole('tabpanel');
+    expect(panel.getAttribute('aria-labelledby')).toBe(tabs[0].id);
+    expect(screen.getByText('Weight 1.2 kg')).toBeTruthy();
+    expect(screen.queryByText('Great tent')).toBeNull();
+    fireEvent.click(tabs[1]);
+    expect(screen.getByText('Great tent')).toBeTruthy();
+    expect(screen.queryByText('Weight 1.2 kg')).toBeNull();
+  });
+
+  it('moves between tabs with the arrow keys, Home and End', () => {
+    render(<A2UISurface surface={tabsSurface()} />);
+    const tabs = screen.getAllByRole('tab');
+    tabs[0].focus();
+    fireEvent.keyDown(tabs[0], { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(tabs[1]);
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(tabs[1], { key: 'End' });
+    expect(document.activeElement).toBe(tabs[2]);
+    fireEvent.keyDown(tabs[2], { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(tabs[0]);
+    fireEvent.keyDown(tabs[0], { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(tabs[2]);
+    expect(screen.getByText('Ships in 2 days')).toBeTruthy();
+    fireEvent.keyDown(tabs[2], { key: 'Home' });
+    expect(document.activeElement).toBe(tabs[0]);
+  });
+});
+
+describe('A2UISurface Modal', () => {
+  const modalSurface = (trigger: any = { id: 'open', component: 'Button', child: 'open_label', action: { event: { name: 'details' } } }) => surfaceOf([
+    { id: 'root', component: 'Modal', trigger: trigger.id, content: 'body' },
+    trigger,
+    { id: 'open_label', component: 'Text', text: 'Details' },
+    { id: 'body', component: 'Column', children: ['copy', 'ok'] },
+    { id: 'copy', component: 'Text', text: 'Free returns for 30 days' },
+    { id: 'ok', component: 'Button', child: 'ok_label', action: { event: { name: 'ack' } } },
+    { id: 'ok_label', component: 'Text', text: 'Got it' },
+  ]);
+
+  it('opens the content in a dialog from the trigger and closes it with the close button', () => {
+    const onAction = vi.fn();
+    render(<A2UISurface surface={modalSurface()} onAction={onAction} />);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const trigger = screen.getByRole('button', { name: 'Details' });
+    fireEvent.click(trigger);
+    expect(onAction).not.toHaveBeenCalled(); // opening the modal replaces the trigger's own action
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(within(dialog).getByText('Free returns for 30 days')).toBeTruthy();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Got it' }));
+    expect(onAction).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('closes on Escape and on a backdrop click, but not on a click inside', () => {
+    render(<A2UISurface surface={modalSurface()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    fireEvent.click(screen.getByText('Free returns for 30 days'));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.click(screen.getByRole('dialog').parentElement!);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('makes a non-button trigger keyboard-operable', () => {
+    render(<A2UISurface surface={modalSurface({ id: 'open', component: 'Text', text: 'More info' })} />);
+    const trigger = screen.getByRole('button', { name: 'More info' });
+    expect(trigger.tabIndex).toBe(0);
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(document.activeElement).toBe(trigger);
+    fireEvent.keyDown(trigger, { key: ' ' });
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('renders the overlay inside the widget panel, within its shadow root', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const shadow = host.attachShadow({ mode: 'open' });
+    const panel = document.createElement('div');
+    panel.className = 'bsquare-widget-container';
+    const mount = document.createElement('div');
+    panel.appendChild(mount);
+    shadow.appendChild(panel);
+    const { unmount } = render(<A2UISurface surface={modalSurface()} />, { container: mount as any });
+    fireEvent.click(within(mount).getByRole('button', { name: 'Details' }));
+    const dialog = shadow.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dialog).toBeTruthy();
+    const overlay = dialog.parentElement!;
+    expect(overlay.parentElement).toBe(panel);
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+    expect(dialog.contains(shadow.activeElement)).toBe(true);
+    unmount();
+    host.remove();
+  });
+});
+
+describe('A2UISurface horizontal List (carousel)', () => {
+  const listSurface = (n: number, extra: any = {}) => surfaceOf([
+    { id: 'root', component: 'List', direction: 'horizontal', children: { path: '/items', componentId: 'card' }, ...extra },
+    { id: 'card', component: 'Card', child: 'name' },
+    { id: 'name', component: 'Text', text: { path: 'name' } },
+  ], { items: Array.from({ length: n }, (_, i) => ({ name: `Item ${i + 1}` })) });
+
+  it('renders a scroll track with Previous/Next buttons disabled at the ends', () => {
+    render(<A2UISurface surface={listSurface(3)} />);
+    expect(screen.getAllByText(/Item \d/)).toHaveLength(3);
+    const prev = screen.getByRole('button', { name: 'Previous' }) as HTMLButtonElement;
+    const next = screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement;
+    expect(prev.disabled).toBe(true);
+    expect(next.disabled).toBe(false);
+    fireEvent.click(next);
+    expect(prev.disabled).toBe(false);
+    fireEvent.click(next);
+    expect(next.disabled).toBe(true);
+    fireEvent.click(prev);
+    fireEvent.click(prev);
+    expect(prev.disabled).toBe(true);
+  });
+
+  it('scrolls the track by one item when the layout is available', () => {
+    const { container } = render(<A2UISurface surface={listSurface(3)} />);
+    const track = container.querySelector('.a2ui-carousel-track') as HTMLElement;
+    const items = Array.from(track.children) as HTMLElement[];
+    Object.defineProperty(track, 'clientWidth', { configurable: true, value: 300 });
+    Object.defineProperty(track, 'scrollWidth', { configurable: true, value: 800 });
+    items.forEach((el, i) => Object.defineProperty(el, 'offsetLeft', { configurable: true, value: i * 260 }));
+    const scrollTo = vi.fn();
+    (track as any).scrollTo = scrollTo;
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ left: 260 }));
+    track.scrollLeft = 500;
+    fireEvent.scroll(track);
+    expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Previous' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('renders no buttons for zero or one child, and honours align', () => {
+    const { unmount, container } = render(<A2UISurface surface={listSurface(1, { align: 'center' })} />);
+    expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
+    expect((container.querySelector('.a2ui-list') as HTMLElement).style.alignItems).toBe('center');
+    unmount();
+    render(<A2UISurface surface={listSurface(0)} />);
+    expect(screen.queryByRole('button', { name: 'Previous' })).toBeNull();
+  });
+
+  it('honours align on the carousel track and leaves vertical lists unchanged', () => {
+    const { container, unmount } = render(<A2UISurface surface={listSurface(3, { align: 'start' })} />);
+    expect((container.querySelector('.a2ui-carousel-track') as HTMLElement).style.alignItems).toBe('flex-start');
+    unmount();
+    const v = render(<A2UISurface surface={listSurface(3, { direction: 'vertical' })} />);
+    expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
+    expect(v.container.querySelector('.a2ui-carousel-track')).toBeNull();
+    expect((v.container.querySelector('.a2ui-list') as HTMLElement).style.flexDirection).toBe('column');
   });
 });
