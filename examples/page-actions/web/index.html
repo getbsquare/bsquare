@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pinecrest Cabins: cabins in the pines</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Ccircle cx='15' cy='15' r='15' fill='%232e4a3b'/%3E%3Cpath d='M15 5 L22 15 H18.5 L23.5 22 H6.5 L11.5 15 H8 Z' fill='%23f6efe3'/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=Karla:wght@400;500;600;700&display=swap"
+    />
+    <style>
+      :root {
+        --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
+        --font-sans: 'Karla', system-ui, -apple-system, 'Segoe UI', sans-serif;
+        --paper: #f6efe3;
+        --paper-deep: #efe4d2;
+        --card: #fffaf1;
+        --ink: #2b221a;
+        --muted: #6b5a4a;
+        --line: #e2d3bd;
+        --rust: #a3431c;
+        --rust-dark: #7f3112;
+        --pine: #2e4a3b;
+        --focus: #1d5d8f;
+        --radius: 14px;
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+      body { margin: 0; font-family: var(--font-sans); font-size: 17px; line-height: 1.55;
+        background: var(--paper); color: var(--ink); }
+      a { color: var(--rust-dark); }
+      h1, h2, h3 { font-family: var(--font-display); font-weight: 650; letter-spacing: -0.01em; line-height: 1.15; }
+      section { scroll-margin-top: 84px; }
+      .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+      .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+        clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+      :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 6px; }
+
+      /* ---- header ---- */
+      .site-header { position: sticky; top: 0; z-index: 10; background: rgba(246, 239, 227, 0.94);
+        backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+      .site-header .wrap { display: flex; align-items: center; gap: 28px; height: 68px; }
+      .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink);
+        font-family: var(--font-display); font-size: 21px; font-weight: 650; }
+      .brand svg { flex: none; }
+      .site-nav { display: flex; gap: 6px; margin-left: auto; align-items: center; }
+      .site-nav a { color: var(--ink); text-decoration: none; font-weight: 600; font-size: 15px;
+        padding: 8px 12px; border-radius: 999px; }
+      .site-nav a:hover { background: var(--paper-deep); }
+      .site-nav a.cta { background: var(--rust); color: #fff; padding: 9px 18px; }
+      .site-nav a.cta:hover { background: var(--rust-dark); }
+
+      /* ---- hero ---- */
+      .hero { position: relative; overflow: hidden; background: linear-gradient(180deg, #f3dcc0 0%, #f6e8d4 55%, var(--paper) 100%); }
+      .hero .wrap { position: relative; z-index: 1; padding-top: 72px; padding-bottom: 210px; }
+      .eyebrow { display: inline-block; font-size: 13px; font-weight: 700; letter-spacing: 0.12em;
+        text-transform: uppercase; color: var(--rust-dark); }
+      .hero h1 { font-size: clamp(38px, 6vw, 62px); margin: 12px 0 0; max-width: 640px; }
+      .hero p { font-size: 19px; color: var(--muted); max-width: 520px; margin: 16px 0 0; }
+      .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+      .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px;
+        padding: 0 22px; border-radius: 999px; border: 2px solid var(--rust); background: var(--rust); color: #fff;
+        font: 700 16px var(--font-sans); text-decoration: none; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+      .btn:hover { background: var(--rust-dark); border-color: var(--rust-dark); }
+      .btn.ghost { background: transparent; color: var(--rust-dark); }
+      .btn.ghost:hover { background: rgba(163, 67, 28, 0.08); }
+      .hero-art { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 260px; display: block; }
+      .hero-note { margin-top: 22px; font-size: 15px; color: var(--muted); }
+
+      /* ---- sections ---- */
+      .section { padding: 72px 0 8px; }
+      .section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; }
+      .section h2 { font-size: clamp(30px, 4vw, 40px); margin: 0; }
+      .section-head p { margin: 0; color: var(--muted); max-width: 460px; }
+
+      .cabins { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; margin-top: 30px; }
+      .cabin { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line);
+        border-radius: var(--radius); overflow: hidden; box-shadow: 0 1px 0 rgba(43, 34, 26, 0.04); }
+      .cabin svg { display: block; width: 100%; height: auto; }
+      .cabin-body { display: flex; flex-direction: column; flex: 1; padding: 18px 20px 20px; }
+      .cabin h3 { font-size: 24px; margin: 0; }
+      .cabin .tagline { margin: 6px 0 0; color: var(--muted); font-size: 15.5px; }
+      .facts { list-style: none; padding: 0; margin: 14px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
+      .facts li { font-size: 13.5px; font-weight: 600; background: var(--paper-deep); color: var(--ink);
+        padding: 3px 10px; border-radius: 999px; }
+      .cabin-foot { margin-top: auto; padding-top: 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      .from { font-size: 14px; color: var(--muted); }
+      .from strong { font-family: var(--font-display); font-size: 24px; color: var(--ink); font-weight: 650; }
+      .cabin .btn { min-height: 42px; padding: 0 18px; font-size: 15px; }
+      .cabin.chosen { border-color: var(--rust); box-shadow: 0 0 0 2px var(--rust); }
+
+      .table-card { margin-top: 26px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow-x: auto; }
+      table { width: 100%; border-collapse: collapse; min-width: 520px; }
+      caption { text-align: left; padding: 16px 20px 0; color: var(--muted); font-size: 15px; }
+      th, td { text-align: left; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+      thead th { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+      tbody th { font-family: var(--font-display); font-size: 18px; font-weight: 650; }
+      tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
+      td.money { font-variant-numeric: tabular-nums; font-weight: 600; }
+      .fine-print { margin: 14px 2px 0; color: var(--muted); font-size: 15px; }
+
+      .faq { margin-top: 26px; display: grid; gap: 12px; max-width: 780px; }
+      details { background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+      summary { cursor: pointer; list-style: none; padding: 16px 52px 16px 20px; font-weight: 700; position: relative; border-radius: 12px; }
+      summary::-webkit-details-marker { display: none; }
+      summary::after { content: '+'; position: absolute; right: 20px; top: 50%; transform: translateY(-50%);
+        font: 500 24px var(--font-display); color: var(--rust); }
+      details[open] summary::after { content: '–'; }
+      details p { margin: 0; padding: 0 20px 18px; color: var(--muted); }
+
+      /* ---- booking ---- */
+      /* Kept to the left so the chat panel (bottom right) doesn't cover the result. */
+      .booking { display: grid; grid-template-columns: minmax(0, 390px) minmax(0, 1fr); gap: 18px; margin-top: 30px;
+        align-items: start; max-width: 720px; }
+      form { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
+      .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+      .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+      .field label { font-weight: 700; font-size: 15px; }
+      .field .hint { font-size: 13.5px; color: var(--muted); }
+      input[type='date'], input[type='email'], select { font: 500 16px var(--font-sans); color: var(--ink); background: #fff;
+        border: 1.5px solid #cdb99c; border-radius: 10px; min-height: 46px; padding: 0 12px; width: 100%; }
+      input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; border-color: var(--focus); }
+      .check { display: flex; align-items: flex-start; gap: 10px; margin: 4px 0 20px; font-size: 15.5px; }
+      .check input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--rust); flex: none; }
+      form .btn { width: 100%; }
+
+      .result { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; min-height: 100%; }
+      .result h3 { font-size: 22px; margin: 0; }
+      .result p { margin: 10px 0 0; color: var(--muted); }
+      .result.ok { border-color: #9fbf9f; background: #f4f8ef; }
+      .result.ok h3 { color: var(--pine); }
+      .result.problem { border-color: #e2a98d; background: #fdf1ea; }
+      .result.problem h3 { color: var(--rust-dark); }
+      .breakdown { list-style: none; padding: 0; margin: 16px 0 0; border-top: 1px solid var(--line); }
+      .breakdown li { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+      .breakdown li.total { font-weight: 700; border-bottom: 0; font-size: 18px; }
+
+      /* ---- footer ---- */
+      footer { margin-top: 90px; background: var(--pine); color: #e9e2d3; }
+      footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 18px 40px; padding-top: 40px; padding-bottom: 110px; }
+      footer p { margin: 0 0 6px; }
+      footer .brand { color: #fff; }
+      footer .note { max-width: 420px; color: #c9d6c6; }
+
+      @media (max-width: 900px) {
+        .cabins { grid-template-columns: 1fr 1fr; }
+        .booking { grid-template-columns: 1fr; max-width: 560px; }
+      }
+      @media (max-width: 640px) {
+        body { font-size: 16px; }
+        .wrap { padding: 0 16px; }
+        .site-header .wrap { height: auto; flex-wrap: wrap; gap: 4px; padding-top: 10px; padding-bottom: 8px; }
+        .site-nav { margin-left: -12px; width: calc(100% + 24px); overflow-x: auto; padding: 2px 0 2px 12px; }
+        .site-nav a { white-space: nowrap; }
+        .hero .wrap { padding-top: 44px; padding-bottom: 170px; }
+        .hero-art { height: 190px; }
+        .cabins { grid-template-columns: 1fr; }
+        .grid2 { grid-template-columns: 1fr; gap: 0; }
+        .section { padding-top: 56px; }
+        form, .result { padding: 18px; }
+        section { scroll-margin-top: 110px; }
+        table { min-width: 0; font-size: 15px; }
+        caption { padding: 14px 12px 0; }
+        th, td { padding: 12px 10px; }
+        thead th { font-size: 11.5px; letter-spacing: 0.05em; }
+        tbody th { font-size: 16px; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href="#top" aria-label="Pinecrest Cabins, home">
+          <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+            <circle cx="15" cy="15" r="15" fill="#2e4a3b" />
+            <path d="M15 5 L22 15 H18.5 L23.5 22 H6.5 L11.5 15 H8 Z" fill="#f6efe3" />
+            <rect x="13.6" y="22" width="2.8" height="3.5" fill="#f6efe3" />
+          </svg>
+          Pinecrest Cabins
+        </a>
+        <nav class="site-nav" aria-label="Main">
+          <a href="#cabins">Cabins</a>
+          <a href="#pricing">Pricing</a>
+          <a href="#faq">FAQ</a>
+          <a class="cta" href="#book">Book a stay</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="wrap">
+          <span class="eyebrow">Three cabins · Lake Wren, Oregon</span>
+          <h1 id="hero-title">Slow mornings in the pines.</h1>
+          <p>Three hand-built cabins on forty acres of fir and pine, a short walk from the water.
+            Wood stoves, good beds, no traffic.</p>
+          <div class="hero-actions">
+            <a class="btn" href="#book">Check your dates</a>
+            <a class="btn ghost" href="#cabins">See the cabins</a>
+          </div>
+          <p class="hero-note">Questions? Our assistant (bottom right) can find things on this page and fill in the booking form for you.</p>
+        </div>
+        <svg class="hero-art" viewBox="0 0 1440 260" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+          <circle cx="1130" cy="92" r="46" fill="#f8c98f" opacity="0.8" />
+          <path d="M0 170 L180 70 L330 150 L520 40 L700 150 L860 80 L1040 160 L1240 60 L1440 150 V260 H0 Z" fill="#d9b48f" opacity="0.6" />
+          <path d="M0 200 L140 130 L300 190 L460 110 L640 200 L820 125 L1000 195 L1200 120 L1440 190 V260 H0 Z" fill="#9c8a6a" opacity="0.55" />
+          <g fill="#3e5a48">
+            <path d="M60 230 l26 -70 l26 70 z" /><path d="M100 236 l22 -56 l22 56 z" /><path d="M210 234 l30 -84 l30 84 z" />
+            <path d="M1180 232 l28 -78 l28 78 z" /><path d="M1230 236 l22 -60 l22 60 z" /><path d="M1320 230 l32 -90 l32 90 z" />
+            <path d="M1380 236 l22 -58 l22 58 z" />
+          </g>
+          <g>
+            <path d="M640 214 l60 -42 l60 42 z" fill="#7f3112" />
+            <rect x="652" y="212" width="96" height="40" fill="#8a5a3a" />
+            <rect x="668" y="222" width="18" height="16" fill="#f8c98f" />
+            <rect x="712" y="226" width="20" height="26" fill="#4a2f1e" />
+            <rect x="726" y="176" width="10" height="22" fill="#5b3a26" />
+          </g>
+          <path d="M0 236 C 240 226, 420 250, 720 244 S 1200 228, 1440 240 V260 H0 Z" fill="#2e4a3b" />
+          <path d="M0 250 C 300 244, 600 258, 900 252 S 1300 246, 1440 252 V260 H0 Z" fill="#f6efe3" />
+        </svg>
+      </section>
+
+      <section id="cabins" class="section" aria-labelledby="cabins-title" data-bsquare="Cabin details">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 id="cabins-title">Cabins</h2>
+            <p>Each cabin has a full kitchen, a wood stove, linens and towels. Pick the one that fits your crew.</p>
+          </div>
+          <div class="cabins">
+            <article class="cabin" data-cabin="lakeside">
+              <svg viewBox="0 0 320 150" aria-hidden="true">
+                <rect width="320" height="150" fill="#cfe0dc" />
+                <path d="M0 92 L70 52 L140 86 L210 46 L320 90 V150 H0 Z" fill="#9db7ad" />
+                <rect y="104" width="320" height="46" fill="#6f98a3" />
+                <path d="M0 110 H320" stroke="#a9c7cd" stroke-width="2" />
+                <path d="M118 104 l38 -28 l38 28 z" fill="#7f3112" /><rect x="126" y="102" width="60" height="22" fill="#8a5a3a" />
+                <rect x="136" y="108" width="11" height="9" fill="#f8c98f" />
+                <path d="M30 104 l14 -40 l14 40 z M262 104 l16 -46 l16 46 z" fill="#2e4a3b" />
+              </svg>
+              <div class="cabin-body">
+                <h3>Lakeside Cabin</h3>
+                <p class="tagline">Right on the water, with a private dock and two kayaks.</p>
+                <ul class="facts">
+                  <li>Sleeps 4</li><li>2 bedrooms</li><li>Private dock</li><li>Dogs welcome</li>
+                </ul>
+                <div class="cabin-foot">
+                  <span class="from">from <strong>$180</strong> / night</span>
+                  <button type="button" class="btn" data-select="lakeside">Select<span class="sr-only"> Lakeside Cabin</span></button>
+                </div>
+              </div>
+            </article>
+
+            <article class="cabin" data-cabin="ridgetop">
+              <svg viewBox="0 0 320 150" aria-hidden="true">
+                <rect width="320" height="150" fill="#f0d9bd" />
+                <path d="M0 120 L90 40 L170 100 L250 30 L320 80 V150 H0 Z" fill="#b99a78" />
+                <path d="M0 150 V118 L320 96 V150 Z" fill="#6c7f5a" />
+                <path d="M150 102 l44 -34 l44 34 z" fill="#7f3112" /><rect x="160" y="100" width="68" height="26" fill="#8a5a3a" />
+                <rect x="172" y="106" width="12" height="10" fill="#f8c98f" /><rect x="204" y="106" width="12" height="10" fill="#f8c98f" />
+                <path d="M40 122 l16 -46 l16 46 z M74 120 l12 -34 l12 34 z M270 110 l15 -42 l15 42 z" fill="#2e4a3b" />
+              </svg>
+              <div class="cabin-body">
+                <h3>Ridgetop Cabin</h3>
+                <p class="tagline">Our biggest cabin, high on the ridge, with a hot tub and long views.</p>
+                <ul class="facts">
+                  <li>Sleeps 6</li><li>3 bedrooms</li><li>Hot tub</li><li>No pets</li>
+                </ul>
+                <div class="cabin-foot">
+                  <span class="from">from <strong>$240</strong> / night</span>
+                  <button type="button" class="btn" data-select="ridgetop">Select<span class="sr-only"> Ridgetop Cabin</span></button>
+                </div>
+              </div>
+            </article>
+
+            <article class="cabin" data-cabin="fern-hollow">
+              <svg viewBox="0 0 320 150" aria-hidden="true">
+                <rect width="320" height="150" fill="#dfe3c8" />
+                <path d="M0 150 V104 C 80 92, 220 92, 320 106 V150 Z" fill="#7d8f5c" />
+                <path d="M134 108 l30 -24 l30 24 z" fill="#7f3112" /><rect x="142" y="106" width="44" height="20" fill="#8a5a3a" />
+                <rect x="150" y="111" width="10" height="8" fill="#f8c98f" />
+                <g fill="#2e4a3b">
+                  <path d="M20 120 l20 -66 l20 66 z" /><path d="M64 116 l16 -50 l16 50 z" /><path d="M96 124 l20 -70 l20 70 z" />
+                  <path d="M206 122 l20 -72 l20 72 z" /><path d="M244 118 l16 -52 l16 52 z" /><path d="M276 124 l20 -68 l20 68 z" />
+                </g>
+              </svg>
+              <div class="cabin-body">
+                <h3>Fern Hollow Cabin</h3>
+                <p class="tagline">A snug one-room cabin deep in the trees, made for two.</p>
+                <ul class="facts">
+                  <li>Sleeps 2</li><li>1 bedroom</li><li>Outdoor shower</li><li>Dogs welcome</li>
+                </ul>
+                <div class="cabin-foot">
+                  <span class="from">from <strong>$120</strong> / night</span>
+                  <button type="button" class="btn" data-select="fern-hollow">Select<span class="sr-only"> Fern Hollow Cabin</span></button>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="pricing" class="section" aria-labelledby="pricing-title" data-bsquare="Prices and fees">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 id="pricing-title">Pricing</h2>
+            <p>Simple nightly rates, the same all year. No booking fees.</p>
+          </div>
+          <div class="table-card">
+            <table id="rates">
+              <caption>Nightly rates in US dollars, per cabin (not per person).</caption>
+              <thead>
+                <tr><th scope="col">Cabin</th><th scope="col">Sleeps</th><th scope="col">Sunday to Thursday nights</th><th scope="col">Friday and Saturday nights</th></tr>
+              </thead>
+              <tbody>
+                <tr data-cabin="lakeside" data-sleeps="4" data-weeknight="180" data-weekend="220">
+                  <th scope="row">Lakeside Cabin</th><td>4</td><td class="money">$180</td><td class="money">$220</td>
+                </tr>
+                <tr data-cabin="ridgetop" data-sleeps="6" data-weeknight="240" data-weekend="290">
+                  <th scope="row">Ridgetop Cabin</th><td>6</td><td class="money">$240</td><td class="money">$290</td>
+                </tr>
+                <tr data-cabin="fern-hollow" data-sleeps="2" data-weeknight="120" data-weekend="150">
+                  <th scope="row">Fern Hollow Cabin</th><td>2</td><td class="money">$120</td><td class="money">$150</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="fine-print" id="fees" data-cleaning="60">Every stay has a one-time cleaning fee of $60. The minimum stay is 2 nights.</p>
+        </div>
+      </section>
+
+      <section id="faq" class="section" aria-labelledby="faq-title" data-bsquare="FAQ answers">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 id="faq-title">FAQ</h2>
+            <p>Still wondering about something? Call us on (541) 555-0142.</p>
+          </div>
+          <div class="faq">
+            <details>
+              <summary>What is your cancellation policy?</summary>
+              <p>Cancel up to 14 days before check-in for a full refund. Between 14 and 3 days before, we refund 50%.
+                Within 3 days of check-in the stay can't be refunded, but you can move it to other dates once, free of charge.</p>
+            </details>
+            <details>
+              <summary>What time are check-in and check-out?</summary>
+              <p>Check-in is from 4 pm and check-out is by 11 am. The key box code arrives by text on the morning you arrive.</p>
+            </details>
+            <details>
+              <summary>Can I bring my dog?</summary>
+              <p>Yes, in Lakeside and Fern Hollow: up to two dogs, for $25 per stay, paid on arrival. Ridgetop is pet-free for guests with allergies.</p>
+            </details>
+            <details>
+              <summary>Is there wifi and phone signal?</summary>
+              <p>Every cabin has wifi that's fine for email and video calls. Phone signal is patchy, best on the Ridgetop deck.</p>
+            </details>
+            <details>
+              <summary>How do I get there in winter?</summary>
+              <p>The last mile is a gravel road that we plough after snow. From December to March, bring chains or a car with all-wheel drive.</p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section id="book" class="section" aria-labelledby="book-title">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 id="book-title">Book a stay</h2>
+            <p>Check your dates and see the full price before you book. No card needed.</p>
+          </div>
+          <div class="booking">
+            <form id="booking-form" novalidate>
+              <div class="grid2">
+                <div class="field">
+                  <label for="check-in">Check-in date</label>
+                  <input type="date" id="check-in" name="check_in" required />
+                </div>
+                <div class="field">
+                  <label for="check-out">Check-out date</label>
+                  <input type="date" id="check-out" name="check_out" required />
+                </div>
+              </div>
+              <div class="grid2">
+                <div class="field">
+                  <label for="guests">Guests</label>
+                  <select id="guests" name="guests">
+                    <option value="1">1 guest</option>
+                    <option value="2" selected>2 guests</option>
+                    <option value="3">3 guests</option>
+                    <option value="4">4 guests</option>
+                    <option value="5">5 guests</option>
+                    <option value="6">6 guests</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="cabin">Cabin</label>
+                  <select id="cabin" name="cabin">
+                    <option value="">Choose a cabin</option>
+                    <option value="lakeside">Lakeside Cabin</option>
+                    <option value="ridgetop">Ridgetop Cabin</option>
+                    <option value="fern-hollow">Fern Hollow Cabin</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="email">Email (optional)</label>
+                <input type="email" id="email" name="email" autocomplete="email" placeholder="you@example.com" />
+                <span class="hint">We'll email you a copy of your quote.</span>
+              </div>
+              <label class="check">
+                <input type="checkbox" id="newsletter" name="newsletter" />
+                <span>Send me the occasional letter from the woods (about four a year)</span>
+              </label>
+              <button type="submit" class="btn">Check availability</button>
+            </form>
+
+            <div id="result" class="result" role="status" aria-live="polite" data-bsquare="Booking result">
+              <h3>Your stay</h3>
+              <p>Choose your dates, guests and cabin, then press "Check availability" to see the price.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer data-bsquare-ignore>
+      <div class="wrap">
+        <div>
+          <p class="brand">Pinecrest Cabins</p>
+          <p>2 Pinecrest Lane, Lake Wren, OR 97000 · (541) 555-0142</p>
+        </div>
+        <p class="note">Reading the small print? Mention the code FOOTNOTE when you call to book and we'll add a free bundle of firewood.</p>
+      </div>
+    </footer>
+
+    <script>
+      // ---- plain page code: no BSquare in here --------------------------------
+      const form = document.getElementById('booking-form');
+      const result = document.getElementById('result');
+      const cabinSelect = document.getElementById('cabin');
+      const CLEANING_FEE = Number(document.getElementById('fees').dataset.cleaning);
+      // Dates already taken, check-in inclusive, check-out exclusive.
+      const BOOKED = { ridgetop: [['2026-12-24', '2026-12-28']], lakeside: [['2026-12-31', '2027-01-02']] };
+
+      // The pricing table is the single source of truth for rates.
+      function ratesFor(cabin) {
+        const row = document.querySelector(`#rates tr[data-cabin="${cabin}"]`);
+        return {
+          name: row.querySelector('th').textContent.trim(),
+          sleeps: Number(row.dataset.sleeps),
+          weeknight: Number(row.dataset.weeknight),
+          weekend: Number(row.dataset.weekend),
+        };
+      }
+
+      const DAY = 24 * 60 * 60 * 1000;
+      const parseDay = (s) => (s ? new Date(s + 'T00:00:00') : null);
+      const fmtDay = (d) => d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+      const money = (n) => '$' + n.toLocaleString('en-US');
+      const todayISO = () => { const t = new Date(); t.setMinutes(t.getMinutes() - t.getTimezoneOffset()); return t.toISOString().slice(0, 10); };
+
+      document.getElementById('check-in').min = todayISO();
+      document.getElementById('check-out').min = todayISO();
+
+      function showResult(kind, title, lines = [], breakdown = []) {
+        result.className = 'result ' + kind;
+        result.replaceChildren();
+        const h = document.createElement('h3');
+        h.textContent = title;
+        result.append(h);
+        lines.forEach((text) => { const p = document.createElement('p'); p.textContent = text; result.append(p); });
+        if (breakdown.length) {
+          const ul = document.createElement('ul');
+          ul.className = 'breakdown';
+          breakdown.forEach(([label, amount, total]) => {
+            const li = document.createElement('li');
+            if (total) li.className = 'total';
+            const a = document.createElement('span'); a.textContent = label;
+            const b = document.createElement('span'); b.textContent = amount;
+            li.append(a, b);
+            ul.append(li);
+          });
+          result.append(ul);
+        }
+        result.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+
+      function checkAvailability() {
+        const checkIn = parseDay(form.check_in.value);
+        const checkOut = parseDay(form.check_out.value);
+        const guests = Number(form.guests.value);
+        const cabin = form.cabin.value;
+
+        if (!checkIn || !checkOut) return showResult('problem', 'Please choose both dates.', ['Pick a check-in and a check-out date.']);
+        if (form.check_in.value < todayISO()) return showResult('problem', "Check-in can't be in the past.", ['Pick a check-in date from today on.']);
+        const nights = Math.round((checkOut - checkIn) / DAY);
+        if (nights <= 0) return showResult('problem', 'Check-out must be after check-in.', ['Pick a check-out date later than the check-in date.']);
+        if (nights < 2) return showResult('problem', 'The minimum stay is 2 nights.', ['Pick a check-out date at least 2 nights after check-in.']);
+        if (!cabin) return showResult('problem', 'Please choose a cabin.', ['Pick Lakeside, Ridgetop or Fern Hollow.']);
+
+        const rate = ratesFor(cabin);
+        if (guests > rate.sleeps) {
+          return showResult('problem', `${rate.name} sleeps ${rate.sleeps}, not ${guests}.`, ['Choose a bigger cabin or fewer guests.']);
+        }
+        const clash = (BOOKED[cabin] || []).find(([from, to]) => form.check_in.value < to && form.check_out.value > from);
+        if (clash) {
+          return showResult('problem', `${rate.name} is booked from ${fmtDay(parseDay(clash[0]))} to ${fmtDay(parseDay(clash[1]))}.`, ['Try other dates or another cabin.']);
+        }
+
+        let weeknights = 0;
+        let weekends = 0;
+        for (let i = 0; i < nights; i++) {
+          const day = new Date(checkIn.getTime() + i * DAY).getDay(); // the night starts on this day
+          if (day === 5 || day === 6) weekends++;
+          else weeknights++;
+        }
+        const total = weeknights * rate.weeknight + weekends * rate.weekend + CLEANING_FEE;
+        const breakdown = [];
+        if (weeknights) breakdown.push([`${weeknights} × Sunday–Thursday night at ${money(rate.weeknight)}`, money(weeknights * rate.weeknight)]);
+        if (weekends) breakdown.push([`${weekends} × Friday or Saturday night at ${money(rate.weekend)}`, money(weekends * rate.weekend)]);
+        breakdown.push(['Cleaning fee', money(CLEANING_FEE)]);
+        breakdown.push(['Total', money(total), true]);
+        showResult(
+          'ok',
+          `${rate.name} is available: ${nights} nights, ${money(total)} total.`,
+          [`${fmtDay(checkIn)} to ${fmtDay(checkOut)} for ${guests} ${guests === 1 ? 'guest' : 'guests'}.`,
+            'This is a quote, not a booking yet: nothing is reserved or charged. To book, call us on (541) 555-0142 and mention this quote.'],
+          breakdown,
+        );
+      }
+
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        checkAvailability();
+      });
+
+      document.querySelectorAll('[data-select]').forEach((button) => {
+        button.addEventListener('click', () => {
+          cabinSelect.value = button.dataset.select;
+          cabinSelect.dispatchEvent(new Event('change', { bubbles: true }));
+          document.getElementById('book').scrollIntoView();
+        });
+      });
+
+      cabinSelect.addEventListener('change', () => {
+        document.querySelectorAll('.cabin').forEach((card) => card.classList.toggle('chosen', card.dataset.cabin === cabinSelect.value));
+      });
+    </script>
+
+    <!-- BSquare: the only assistant code on this page. -->
+    <script src="./bsquare-widget.global.js"></script>
+    <script>
+      const apiUrl =
+        window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+          ? 'http://localhost:8000'
+          : 'https://page-actions-demo-backend.getbsquare.com';
+
+      window.BSquare.mountAgent({
+        apiUrl,
+        theme: 'light',
+        primaryColor: '#a3431c',
+        agentName: 'Pinecrest Helper',
+        welcomeMessage: "Hi! I can read this page, show you around and fill in the booking form for you. What are you planning?",
+        suggestions: [
+          'What cabins do you have?',
+          'Book the Lakeside cabin for 2 nights from 12 December for 3 guests',
+          "What's your cancellation policy?",
+          "Where's the pricing?",
+        ],
+        // No hostActions: the agent works the page through the built-in actions.
+        pageActions: ['read_page', 'highlight_element', 'scroll_to_element', 'fill_field', 'click_element'],
+      });
+    </script>
+  </body>
+</html>
