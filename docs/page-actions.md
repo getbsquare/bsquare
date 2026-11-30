@@ -79,6 +79,12 @@ The timeout defaults to 5 seconds; the examples use 3. Page actions usually
 finish in milliseconds, so a timeout normally means the widget isn't on the
 page, or isn't registered with that name.
 
+When the model calls several page actions at once, all their timeouts start
+together, but the widget runs them one after another. With the
+[agent cursor](#the-agent-cursor) on, each action first waits for a short
+glide, so allow about half a second per action in your timeout. The built-in
+page tools wait 10 seconds by default for this reason.
+
 To write the model-facing text yourself, leave out `auto_format`. Your
 function is then called with `host_result`:
 
@@ -124,7 +130,7 @@ page. The widget has five built-in actions:
 
 | Action              | What it does                                                         | Returns to the backend                   |
 | ------------------- | -------------------------------------------------------------------- | ---------------------------------------- |
-| `read_page`         | Lists the page's headings, links, buttons and fields, or reads the text of one element. | `{ url, title, outline, truncated }`, or `{ target, text }` |
+| `read_page`         | Lists the page's headings, links, buttons and fields, or reads the visible text of one element. | `{ url, title, outline, truncated }`, or `{ target, text }` |
 | `highlight_element` | Scrolls an element into view and pulses a ring around it.           | `{ highlighted }`                        |
 | `scroll_to_element` | Scrolls an element into view.                                        | `{ scrolled_to }`                        |
 | `fill_field`        | Types into a field, sets a checkbox or radio button, or picks a dropdown option. | `{ filled, value }`          |
@@ -207,9 +213,11 @@ created. Your own `hostActions` win over a built-in with the same name.
 [e6] link "Cancellation policy"
 ```
 
-- The other actions take a `target`: a ref (`e5`), or an element's visible label (`Search`). A label must match exactly one element (case doesn't matter). If it matches several, the action fails and lists them with their refs.
+- The other actions take a `target`: a ref (`e5`), a `data-bsquare` name, or an element's visible label (`Search`). A label must match exactly one element (case doesn't matter). If it matches several, the action fails and lists them with their refs.
+- A target is never treated as a CSS selector. Targets come from the model, and a selector could probe parts of the page the agent isn't allowed to see.
 - An element keeps the same ref for as long as it stays on the page. The widget doesn't add attributes to your page to do this.
-- The list stops at 150 elements and says it was cut off. Reading one element's text stops at 2000 characters.
+- The list stops at 150 elements and says it was cut off. The model is told to read one section with a target instead.
+- Reading one element's text returns only what a visitor can see, up to 2000 characters. It never includes what's typed in fields; field values appear only in the outline, under the privacy rules below.
 - Elements with `contenteditable` are listed as fields (`field(contenteditable)`), and `fill_field` sets their text.
 
 ### Mark up your page (optional)
@@ -218,20 +226,22 @@ None of this is required, but it helps:
 
 - **`data-bsquare="Search results"`** gives an element a name. The element is listed under that name (as a `region` if it isn't a link, button or field), and the agent can use the name as a target.
 - **`data-bsquare-ignore`** hides an element and everything inside it from the agent. It's not listed, not read and can't be targeted.
-- **`data-bsquare-private`** hides the values of the fields inside it. They show as `(private)`. Their labels and the surrounding text are still visible; use `data-bsquare-ignore` to hide those too.
+- **`data-bsquare-private`** hides the values of the fields inside it (they show as `(private)`) and all the text inside it. Buttons, links and fields inside it are still listed by name, so the agent can use them. Use `data-bsquare-ignore` to hide them completely.
 
 Hidden elements (`hidden`, `aria-hidden="true"`, `inert`, `display: none`,
 `visibility: hidden`) are skipped too, and so is the widget itself.
 
 ### Privacy
 
-- Password fields, fields with `autocomplete="cc-…"` (card details) or `autocomplete="one-time-code"`, and fields inside `data-bsquare-private` never have their values read. They show as `(private)`.
-- `fill_field` refuses password, file and hidden inputs, and disabled or read-only fields.
-- `click_element` refuses disabled elements.
+- Password fields, fields whose `autocomplete` includes a `cc-…` token (card details), `one-time-code`, `current-password` or `new-password`, and fields inside `data-bsquare-private` never have their values read. They show as `(private)`.
+- Text inside `data-bsquare-private`, hidden text, and the contents of fields are never returned when the agent reads an element.
+- `fill_field` refuses password, file and hidden inputs, button-like inputs (`submit`, `button`, `reset`, `image`), read-only fields, and disabled ones. Disabled includes fields inside a `<fieldset disabled>` and `aria-disabled="true"`. It never picks a disabled dropdown option.
+- `click_element` refuses disabled elements, with the same meaning of disabled.
 
 ### Things to know
 
 - `fill_field` uses the browser's native value setter and fires `input` and `change` events, so React and Vue forms see the new value.
+- `fill_field` reports what the field actually holds afterwards. If the field rejects the value (for example `next Friday` in a date field), the action fails with a hint such as `The field "Check-in" did not accept "next Friday". Use YYYY-MM-DD.`
 - **A click that navigates to another page ends the agent's current reply.** The page unloads, so the widget can't report the result or keep streaming. The conversation is still there on the next page.
 
 ## The agent cursor
@@ -242,13 +252,15 @@ pulses around it. Then the action runs. The built-in actions do this whenever
 they're given a target.
 
 - The label is your `agentName` (or `Assistant`), and the colour is your `primaryColor`.
-- The glide takes under half a second. The action never waits more than 800 ms for it.
+- The glide takes under half a second, and 200 ms when the cursor is still on screen from the previous action. The action never waits more than 800 ms for it.
 - If the visitor prefers reduced motion, there's no glide, only a ring.
 - When a visitor clicks an [A2UI](a2ui.md) card button that runs a page action, the target gets the ring but no cursor, and nothing waits.
 - The cursor sits above the page in its own layer. It never catches clicks and doesn't change your layout.
 
 To use it with your own actions, give them a `target`: a CSS selector, or a
 function of the action's arguments that returns an element (or a selector).
+This selector is part of your code, so it's fine here; targets the model sends
+to the built-in actions are never selectors.
 
 ```js
 {

@@ -136,7 +136,7 @@ agent = Agent(
 page_tools.register(agent)  # read_page, highlight_element, scroll_to_element
 ```
 
-`register(agent, actions=None, *, timeout=5.0)` adds one tool per name and
+`register(agent, actions=None, *, timeout=10.0)` adds one tool per name and
 returns the names it added. With no `actions` it adds the read-only set
 (`DEFAULT_PAGE_TOOLS`). `fill_field` and `click_element` change the page, so
 you have to name them:
@@ -147,6 +147,10 @@ page_tools.register(agent, ["read_page", "highlight_element", "scroll_to_element
 
 An unknown name raises `ValueError`. The deps need a `.state`, as for
 `host_action_proxy`.
+
+`timeout` is per call. It defaults to 10 seconds because when the model calls
+several page tools at once, their timeouts all start together while the
+browser runs them one after another, each after a short cursor glide.
 
 **Use the same list in the browser:** `mountAgent({ pageActions: [...] })`.
 Both halves are needed. Without `pageActions` on the page, every page tool
