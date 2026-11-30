@@ -197,7 +197,7 @@ export const A2UISurface: React.FC<A2UISurfaceProps> = ({ surface, onAction, onD
         );
       case 'Slider':
         return (
-          <A2UISlider key={key} style={style} label={str(c.label, scope)} min={dyn(c.min, scope)} max={dyn(c.max, scope)}
+          <A2UISlider key={key} style={style} label={str(c.label, scope)} min={dyn(c.min, scope)} max={dyn(c.max, scope)} step={dyn(c.step, scope)}
             value={dyn(c.value, scope)} onChange={writerFor(c.value, scope)} />
         );
       case 'DateTimeInput':

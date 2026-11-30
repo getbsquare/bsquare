@@ -66,7 +66,8 @@ export const A2UIChoicePicker: React.FC<ChoicePickerProps> = ({ label, options, 
   };
 
   return (
-    <fieldset className={`a2ui-choice${chips ? ' a2ui-choice-chips' : ''}`} style={style}>
+    <fieldset className={`a2ui-choice${chips ? ' a2ui-choice-chips' : ''}`} style={style}
+      aria-label={label ? undefined : 'Options'}>
       {label ? <legend className="a2ui-field-label">{label}</legend> : null}
       <div className="a2ui-choice-options">
         {options.map(o => chips ? (
@@ -92,27 +93,35 @@ export interface SliderProps {
   label?: string;
   min?: unknown;
   max?: unknown;
+  /** BSquare extension (the catalog has no step). Must be a finite number > 0. */
+  step?: unknown;
   value: unknown;
   onChange?: (value: number) => void;
   style?: React.CSSProperties;
 }
 
-export const A2UISlider: React.FC<SliderProps> = ({ label, min, max, value, onChange, style }) => {
+/** Whole steps for integer ranges of 1 or more, otherwise 100 steps across the range. */
+export function sliderStep(lo: number, hi: number, step?: unknown): number {
+  const explicit = toNumber(step);
+  if (explicit !== undefined && explicit > 0) return explicit;
+  if (Number.isInteger(lo) && Number.isInteger(hi) && hi - lo >= 1) return 1;
+  return (hi - lo) / 100 || 1;
+}
+
+export const A2UISlider: React.FC<SliderProps> = ({ label, min, max, step, value, onChange, style }) => {
   const id = useId();
   const lo = toNumber(min) ?? 0;
   const hi = Math.max(lo, toNumber(max) ?? 100);
   const current = clamp(toNumber(value) ?? lo, lo, hi);
-  // Whole steps for integer ranges of 10+, otherwise 100 steps across the range.
-  const step = Number.isInteger(lo) && Number.isInteger(hi) && hi - lo >= 10 ? 1 : (hi - lo) / 100 || 1;
 
   return (
     <div className="a2ui-field a2ui-slider" style={style}>
       <div className="a2ui-slider-head">
-        {label ? <label htmlFor={id} className="a2ui-field-label">{label}</label> : <span />}
+        {label ? <label htmlFor={id} className="a2ui-field-label">{label}</label> : null}
         <output htmlFor={id} className="a2ui-slider-value">{current}</output>
       </div>
-      <input id={id} type="range" min={lo} max={hi} step={step} value={current} disabled={!onChange}
-        onChange={e => onChange?.(Number(e.target.value))} />
+      <input id={id} type="range" min={lo} max={hi} step={sliderStep(lo, hi, step)} value={current} disabled={!onChange}
+        aria-label={label ? undefined : 'Slider'} onChange={e => onChange?.(Number(e.target.value))} />
     </div>
   );
 };
@@ -188,14 +197,23 @@ export interface DateTimeInputProps {
   style?: React.CSSProperties;
 }
 
-export const A2UIDateTimeInput: React.FC<DateTimeInputProps> = ({ label, kind, value, min, max, onChange, style }) => (
-  <label className="a2ui-field" style={style}>
-    <span className="a2ui-field-label">{label ?? ''}</span>
+const DATE_TIME_NAMES: Record<DateTimeKind, string> = { date: 'Date', time: 'Time', 'datetime-local': 'Date and time' };
+
+export const A2UIDateTimeInput: React.FC<DateTimeInputProps> = ({ label, kind, value, min, max, onChange, style }) => {
+  const input = (
     <input type={kind} value={toInputValue(value, kind)} readOnly={!onChange}
       min={toInputValue(min, kind) || undefined} max={toInputValue(max, kind) || undefined}
-      onChange={e => onChange?.(e.target.value)} />
-  </label>
-);
+      aria-label={label ? undefined : DATE_TIME_NAMES[kind]} onChange={e => onChange?.(e.target.value)} />
+  );
+  return label ? (
+    <label className="a2ui-field" style={style}>
+      <span className="a2ui-field-label">{label}</span>
+      {input}
+    </label>
+  ) : (
+    <div className="a2ui-field" style={style}>{input}</div>
+  );
+};
 
 // ---- Rating (BSquare extension) ---------------------------------------------
 

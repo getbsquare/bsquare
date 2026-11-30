@@ -806,3 +806,41 @@ describe('fix round 1: R7 strict date/time parsing', () => {
   });
 });
 
+describe('fix round 1: R8 Slider step', () => {
+  const stepOf = (props: any) => {
+    const { unmount } = render(<A2UISurface surface={surfaceOf([{ id: 'root', component: 'Slider', label: 'X', value: { path: '/v' }, ...props }], { v: 1 })} />);
+    const step = (screen.getByRole('slider') as HTMLInputElement).step;
+    unmount();
+    return step;
+  };
+  it('uses whole steps for integer ranges and honours an explicit step', () => {
+    expect(stepOf({ min: 1, max: 10 })).toBe('1');
+    expect(stepOf({ min: 0, max: 5 })).toBe('1');
+    expect(stepOf({ min: 0, max: 1 })).toBe('1');
+    expect(stepOf({ min: 0, max: 0.5 })).toBe('0.005');
+    expect(stepOf({ min: 0.5, max: 2.5 })).toBe('0.02');
+    expect(stepOf({ min: 0, max: 100, step: 5 })).toBe('5');
+    expect(stepOf({ min: 0, max: 100, step: -1 })).toBe('1');
+  });
+});
+
+describe('fix round 1: R9 accessible names without a label', () => {
+  it('names unlabelled Slider, DateTimeInput and ChoicePicker and renders no empty label', () => {
+    const { container } = render(<A2UISurface surface={surfaceOf([
+      { id: 'root', component: 'Column', children: ['s', 'd', 't', 'dt', 'c'] },
+      { id: 's', component: 'Slider', max: 10, value: { path: '/v' } },
+      { id: 'd', component: 'DateTimeInput', value: { path: '/d' } },
+      { id: 't', component: 'DateTimeInput', enableTime: true, value: { path: '/t' } },
+      { id: 'dt', component: 'DateTimeInput', enableDate: true, enableTime: true, value: { path: '/dt' } },
+      { id: 'c', component: 'ChoicePicker', options: [{ label: 'A', value: 'a' }], value: { path: '/c' } },
+    ], { v: 1 })} />);
+    expect(screen.getByRole('slider', { name: 'Slider' })).toBeTruthy();
+    expect(screen.getByLabelText('Date')).toBeTruthy();
+    expect(screen.getByLabelText('Time')).toBeTruthy();
+    expect(screen.getByLabelText('Date and time')).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Options' })).toBeTruthy();
+    expect(container.querySelector('label:not(.a2ui-choice-option)')).toBeNull();
+    for (const el of Array.from(container.querySelectorAll('.a2ui-field-label'))) expect(el.textContent).not.toBe('');
+  });
+});
+

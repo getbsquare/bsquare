@@ -119,6 +119,8 @@ def test_input_helpers_match_the_catalog():
         "max": 500,
     }
     assert a2ui.slider("s", "Budget", "/budget", max=500, min=50)["min"] == 50
+    assert a2ui.slider("s", "Budget", "/budget", max=500, step=25)["step"] == 25
+    assert "step" not in a2ui.slider("s", "Budget", "/budget", max=500)
     assert a2ui.date_time_input("d", "Check-in", "/date") == {
         "id": "d",
         "component": "DateTimeInput",

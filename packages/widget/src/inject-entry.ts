@@ -783,7 +783,7 @@ class BSquareAssistant {
 .a2ui-chip[aria-pressed='true'] { background: var(--accent-primary); border-color: var(--accent-primary); color: var(--accent-text); }
 .a2ui-chip:disabled { cursor: default; opacity: 0.7; }
 .a2ui-slider-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.a2ui-slider-value { font-family: var(--font-mono); font-size: 12px; color: var(--text-primary); }
+.a2ui-slider-value { margin-left: auto; font-family: var(--font-mono); font-size: 12px; color: var(--text-primary); }
 .a2ui-slider input[type='range'] { width: 100%; padding: 0; border: none; background: transparent; cursor: pointer; }
 .a2ui-slider input[type='range']:disabled { cursor: default; opacity: 0.6; }
 .a2ui-tabs { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
