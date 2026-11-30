@@ -155,6 +155,25 @@ describe('useAGUI host actions', () => {
     const err = result.current.messages.find((m) => m.role === 'tool' && m.content.startsWith('Failed:'));
     expect(err?.content).toContain('boom');
   });
+
+  it('reports a throwing handler to the backend so the tool fails fast', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const onExecute = vi.fn().mockRejectedValue(new Error('No such product: Tent'));
+    installFetch([
+      { type: 'TOOL_CALL_START', toolCallId: 'call_1', toolCallName: 'show_notification' },
+      { type: 'TOOL_CALL_ARGS', toolCallId: 'call_1', delta: '{"message":"hi"}' },
+      { type: 'TOOL_CALL_END', toolCallId: 'call_1' },
+      { type: 'RUN_FINISHED' },
+    ]);
+    const { result } = renderHook(() => useAGUI('http://x', undefined, undefined, HOST_ACTIONS, onExecute));
+    await act(async () => {
+      await result.current.sendMessage('go');
+    });
+    expect(hostResultPosts).toEqual([
+      { toolCallId: 'call_1', toolName: 'show_notification', result: null, success: false, error: 'No such product: Tent' },
+    ]);
+    err.mockRestore();
+  });
 });
 
 describe('useAGUI message rendering', () => {

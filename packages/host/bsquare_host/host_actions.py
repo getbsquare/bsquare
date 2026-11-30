@@ -249,7 +249,7 @@ def _auto_format_response(action_result: dict, action_name: str, func: Callable)
             return f"❌ {action_name.replace('_', ' ').title()} failed: {error_msg}"
     else:
         # Host action itself failed
-        error_msg = action_result.get('error', 'Host action execution failed')
+        error_msg = action_result.get('error') or 'Host action execution failed'
         return f"❌ {action_name.replace('_', ' ').title()} failed: {error_msg}"
 
 
@@ -288,7 +288,9 @@ def setup_host_action_endpoint(app: FastAPI):
         host_action_results[tool_call_id] = {
             'result': result,
             'success': success,
-            'toolName': tool_name
+            'toolName': tool_name,
+            # Set when the page's handler threw; auto_format shows it to the model.
+            'error': request.get('error'),
         }
 
         # Notify waiting tool if exists (using tool_call_id)

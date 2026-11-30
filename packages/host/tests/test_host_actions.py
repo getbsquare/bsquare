@@ -180,3 +180,27 @@ async def test_result_posted_before_tool_starts_waiting_is_not_lost():
     assert "completed successfully" in out
     assert "early-1" not in pending_host_actions
     assert "early-1" not in host_action_results
+
+
+async def test_failed_host_action_reports_the_error():
+    # A page-action handler that throws is posted as success=False with an
+    # error; auto_format must surface that error to the model.
+    app = FastAPI()
+    setup_host_action_endpoint(app)
+    client = TestClient(app)
+    client.post("/host-action-result", json={
+        "toolCallId": "fail-1", "toolName": "slow_action",
+        "result": None, "success": False, "error": "No such product: Tent",
+    })
+    out = await slow_action(_Ctx("fail-1", _Deps(_State())))
+    assert "failed" in out and "No such product: Tent" in out
+
+
+async def test_failed_host_action_without_error_text_has_a_generic_message():
+    app = FastAPI()
+    setup_host_action_endpoint(app)
+    TestClient(app).post("/host-action-result", json={
+        "toolCallId": "fail-2", "toolName": "slow_action", "result": None, "success": False,
+    })
+    out = await slow_action(_Ctx("fail-2", _Deps(_State())))
+    assert out.endswith("failed: Host action execution failed")
