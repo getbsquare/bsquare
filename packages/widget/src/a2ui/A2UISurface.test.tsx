@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import A2UISurface from './A2UISurface';
-import { BASIC_CATALOG_ID, SurfaceState } from './surface';
+import { BASIC_CATALOG_ID, SurfaceState, setAtPointer } from './surface';
 
 const productSurface = (): SurfaceState => ({
   surfaceId: 'products-1',
@@ -385,5 +385,106 @@ describe('A2UISurface horizontal List (carousel)', () => {
     expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
     expect(v.container.querySelector('.a2ui-carousel-track')).toBeNull();
     expect((v.container.querySelector('.a2ui-list') as HTMLElement).style.flexDirection).toBe('column');
+  });
+});
+
+describe('A2UISurface Rating (BSquare extension)', () => {
+  it('renders read-only stars with half-star precision and a count', () => {
+    const { container } = render(<A2UISurface surface={surfaceOf(
+      [{ id: 'root', component: 'Rating', value: { path: '/r' }, count: { path: '/n' } }], { r: 4.5, n: 128 })} />);
+    const img = screen.getByRole('img', { name: '4.5 out of 5' });
+    expect(img.querySelectorAll('.a2ui-star')).toHaveLength(5);
+    expect(img.querySelectorAll('.a2ui-star-full')).toHaveLength(4);
+    expect(img.querySelectorAll('.a2ui-star-half')).toHaveLength(1);
+    expect(screen.getByText('(128)')).toBeTruthy();
+    expect(container.querySelector('button, input')).toBeNull();
+  });
+
+  it('clamps to 0..max, rounds the stars to halves and honours max', () => {
+    render(<A2UISurface surface={surfaceOf([
+      { id: 'root', component: 'Column', children: ['a', 'b', 'c'] },
+      { id: 'a', component: 'Rating', value: 9 },
+      { id: 'b', component: 'Rating', value: -2 },
+      { id: 'c', component: 'Rating', value: 3.3, max: 10 },
+    ])} />);
+    expect(screen.getByRole('img', { name: '5 out of 5' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: '0 out of 5' })).toBeTruthy();
+    const ten = screen.getByRole('img', { name: '3.3 out of 10' });
+    expect(ten.querySelectorAll('.a2ui-star')).toHaveLength(10);
+    expect(ten.querySelectorAll('.a2ui-star-full')).toHaveLength(3);
+    expect(ten.querySelectorAll('.a2ui-star-half')).toHaveLength(1);
+  });
+
+  it('renders nothing for a non-numeric value', () => {
+    const { container } = render(<A2UISurface surface={surfaceOf([
+      { id: 'root', component: 'Column', children: ['a', 'b'] },
+      { id: 'a', component: 'Rating', value: 'great' },
+      { id: 'b', component: 'Rating', value: { path: '/missing' } },
+    ])} />);
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(container.querySelector('.a2ui-rating')).toBeNull();
+  });
+});
+
+describe('A2UISurface Stepper (BSquare extension)', () => {
+  it('steps a bound number with Decrease/Increase, disabled at the bounds', () => {
+    const onDataChange = vi.fn();
+    const surface = surfaceOf([{ id: 'root', component: 'Stepper', label: 'Quantity', max: 3, value: { path: '/qty' } }], { qty: 1 });
+    const { rerender } = render(<A2UISurface surface={surface} onDataChange={onDataChange} />);
+    expect(screen.getByRole('group', { name: 'Quantity' })).toBeTruthy();
+    const dec = screen.getByRole('button', { name: 'Decrease' }) as HTMLButtonElement;
+    const inc = screen.getByRole('button', { name: 'Increase' }) as HTMLButtonElement;
+    expect(dec.disabled).toBe(true); // min defaults to 1
+    fireEvent.click(inc);
+    expect(onDataChange).toHaveBeenCalledWith('s', '/qty', 2);
+    rerender(<A2UISurface surface={{ ...surface, dataModel: { qty: 3 } }} onDataChange={onDataChange} />);
+    expect(screen.getByText('3')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Increase' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Decrease' }));
+    expect(onDataChange).toHaveBeenLastCalledWith('s', '/qty', 2);
+  });
+
+  it('honours step and min, clamps bad values and is disabled when unbound', () => {
+    const onDataChange = vi.fn();
+    render(<A2UISurface onDataChange={onDataChange} surface={surfaceOf([
+      { id: 'root', component: 'Column', children: ['a', 'b', 'c'] },
+      { id: 'a', component: 'Stepper', label: 'Weight', min: 0, step: 0.5, value: { path: '/w' } },
+      { id: 'b', component: 'Stepper', label: 'Junk', value: { path: '/junk' } },
+      { id: 'c', component: 'Stepper', label: 'Fixed', value: 2 },
+    ], { w: 0.5, junk: 'lots' })} />);
+    const weight = within(screen.getByRole('group', { name: 'Weight' }));
+    fireEvent.click(weight.getByRole('button', { name: 'Increase' }));
+    expect(onDataChange).toHaveBeenLastCalledWith('s', '/w', 1);
+    fireEvent.click(weight.getByRole('button', { name: 'Decrease' }));
+    expect(onDataChange).toHaveBeenLastCalledWith('s', '/w', 0);
+    expect(within(screen.getByRole('group', { name: 'Junk' })).getByText('1')).toBeTruthy();
+    const fixed = within(screen.getByRole('group', { name: 'Fixed' }));
+    expect((fixed.getByRole('button', { name: 'Increase' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((fixed.getByRole('button', { name: 'Decrease' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('keeps a quantity per templated card and a sibling Button sends it', () => {
+    const onAction = vi.fn();
+    const initial = surfaceOf([
+      { id: 'root', component: 'List', children: { path: '/products', componentId: 'card' } },
+      { id: 'card', component: 'Row', children: ['name', 'qty', 'add'] },
+      { id: 'name', component: 'Text', text: { path: 'name' } },
+      { id: 'qty', component: 'Stepper', value: { path: 'qty' } },
+      { id: 'add', component: 'Button', child: 'add_label', action: { event: { name: 'add_to_cart', context: { product: { path: 'name' }, quantity: { path: 'qty' } } } } },
+      { id: 'add_label', component: 'Text', text: 'Add' },
+    ], { products: [{ name: 'Tent', qty: 1 }, { name: 'Stove', qty: 1 }] });
+    const Harness = () => {
+      const [surface, setSurface] = React.useState(initial);
+      return <A2UISurface surface={surface} onAction={onAction}
+        onDataChange={(_, path, value) => setSurface(s => ({ ...s, dataModel: setAtPointer(s.dataModel, path, value) }))} />;
+    };
+    render(<Harness />);
+    const increase = screen.getAllByRole('button', { name: 'Increase' });
+    fireEvent.click(increase[1]);
+    fireEvent.click(increase[1]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add' })[1]);
+    expect(onAction.mock.calls[0][0].context).toEqual({ product: 'Stove', quantity: 3 });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add' })[0]);
+    expect(onAction.mock.calls[1][0].context).toEqual({ product: 'Tent', quantity: 1 });
   });
 });

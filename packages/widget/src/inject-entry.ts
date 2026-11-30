@@ -837,6 +837,30 @@ class BSquareAssistant {
 }
 .a2ui-carousel-button:hover:not(:disabled) { border-color: var(--accent-soft-border); background: var(--accent-soft); }
 .a2ui-carousel-button:disabled { cursor: default; opacity: 0.35; }
+/* BSquare extensions: Rating (read-only stars) and Stepper (− value +) */
+.a2ui-rating { display: inline-flex; align-items: center; gap: 5px; line-height: 1; }
+.a2ui-stars { display: inline-flex; gap: 1px; font-size: 14px; }
+.a2ui-star-full { color: var(--accent-primary); }
+.a2ui-star-empty { color: var(--border-primary); }
+.a2ui-star-half {
+  background: linear-gradient(90deg, var(--accent-primary) 50%, var(--border-primary) 50%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.a2ui-rating-count { font-size: 12px; color: var(--text-secondary); }
+.a2ui-stepper { display: inline-flex; flex-direction: column; gap: 4px; }
+.a2ui-stepper-controls {
+  display: inline-flex; align-items: center; align-self: flex-start;
+  border: 1px solid var(--border-primary); border-radius: var(--radius-pill); background: var(--bg-primary);
+}
+.a2ui-stepper-button {
+  width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center;
+  font: inherit; font-size: 16px; line-height: 1; cursor: pointer; border: none; border-radius: var(--radius-pill);
+  background: transparent; color: var(--text-primary); transition: background 0.15s;
+}
+.a2ui-stepper-button:hover:not(:disabled) { background: var(--accent-soft); }
+.a2ui-stepper-button:disabled { cursor: default; opacity: 0.35; }
+.a2ui-stepper-button:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 1px; }
+.a2ui-stepper-value { min-width: 24px; text-align: center; font-family: var(--font-mono); font-size: 12.5px; color: var(--text-primary); }
 @media (prefers-reduced-motion: reduce) {
   .a2ui-carousel-track { scroll-behavior: auto; }
   .a2ui-modal-overlay { animation: none; }
