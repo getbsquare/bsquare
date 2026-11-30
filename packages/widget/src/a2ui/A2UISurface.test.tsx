@@ -275,14 +275,12 @@ describe('A2UISurface Modal', () => {
     expect(dialog.getAttribute('aria-modal')).toBe('true');
     expect(within(dialog).getByText('Free returns for 30 days')).toBeTruthy();
     expect(dialog.contains(document.activeElement)).toBe(true);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Got it' }));
-    expect(onAction).toHaveBeenCalledTimes(1);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
 
-  it.skip('closes the dialog after a Button inside it fires an event action (R2)', () => {
+  it('closes the dialog after a Button inside it fires an event action', () => {
     const onAction = vi.fn();
     render(<A2UISurface surface={modalSurface()} onAction={onAction} />);
     const trigger = screen.getByRole('button', { name: 'Details' });
@@ -554,4 +552,175 @@ function mountInPanel(surface: SurfaceState, props: any = {}) {
   const r = render(<A2UISurface surface={surface} {...props} />, { container: mount as any });
   return { ...r, panel, header, already, chat, input, cleanup: () => { r.unmount(); panel.remove(); } };
 }
+
+describe('fix round 1: R2 Modal containment', () => {
+  const content = [
+    { id: 'body', component: 'Column', children: ['copy', 'size'] },
+    { id: 'copy', component: 'Text', text: 'Pick a size' },
+    { id: 'size', component: 'ChoicePicker', label: 'Size', options: [{ label: 'S', value: 's' }, { label: 'M', value: 'm' }, { label: 'L', value: 'l' }], value: { path: '/size' } },
+  ];
+
+  it('makes the rest of the panel inert while open and restores it exactly on close', () => {
+    const m = mountInPanel(modalWith(content), { onDataChange: () => {} });
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    expect(m.header.hasAttribute('inert')).toBe(true);
+    expect(m.chat.hasAttribute('inert')).toBe(true);
+    const overlay = screen.getByRole('dialog').parentElement!;
+    expect(overlay.hasAttribute('inert')).toBe(false);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(m.header.hasAttribute('inert')).toBe(false);
+    expect(m.chat.hasAttribute('inert')).toBe(false);
+    expect(m.already.hasAttribute('inert')).toBe(true); // was inert before: left alone
+    m.cleanup();
+  });
+
+  it('restores inert on unmount while open', () => {
+    const m = mountInPanel(modalWith(content));
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    m.unmount();
+    expect(m.header.hasAttribute('inert')).toBe(false);
+    expect(m.chat.hasAttribute('inert')).toBe(false);
+    expect(m.already.hasAttribute('inert')).toBe(true);
+    m.panel.remove();
+  });
+
+  it('closes on Escape wherever focus is', () => {
+    const m = mountInPanel(modalWith(content));
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    m.cleanup();
+  });
+
+  it('cycles Tab inside the dialog: from the container, through one stop per radio group, both ways', () => {
+    const m = mountInPanel(modalWith(content), { onDataChange: () => {} });
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    const dialog = screen.getByRole('dialog');
+    const close = within(dialog).getByRole('button', { name: 'Close' });
+    // The size radios are named S/M/L; none checked -> the first radio is the group's stop.
+    const radioS = within(dialog).getByRole('radio', { name: 'S' });
+    dialog.focus();
+    fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(radioS);
+    fireEvent.keyDown(radioS, { key: 'Tab' });
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(radioS);
+    dialog.focus();
+    fireEvent.keyDown(dialog, { key: 'Tab' });
+    expect(document.activeElement).toBe(close);
+    m.cleanup();
+  });
+
+  it('uses the checked radio as the group stop and skips tabindex=-1 elements', () => {
+    const surface = modalWith([
+      { id: 'body', component: 'Column', children: ['size', 'tabs'] },
+      { id: 'size', component: 'ChoicePicker', label: 'Size', options: [{ label: 'S', value: 's' }, { label: 'M', value: 'm' }, { label: 'L', value: 'l' }], value: { path: '/size' } },
+      { id: 'tabs', component: 'Tabs', tabs: [{ title: 'One', child: 't1' }, { title: 'Two', child: 't2' }] },
+      { id: 't1', component: 'Text', text: 'first' },
+      { id: 't2', component: 'Text', text: 'second' },
+    ]);
+    surface.dataModel = { size: ['m'] };
+    const m = mountInPanel(surface, { onDataChange: () => {} });
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    const dialog = screen.getByRole('dialog');
+    const close = within(dialog).getByRole('button', { name: 'Close' });
+    expect(document.activeElement).toBe(within(dialog).getByRole('radio', { name: 'M' })); // first control in content
+    const radioM = within(dialog).getByRole('radio', { name: 'M' });
+    const tabOne = within(dialog).getByRole('tab', { name: 'One' });
+    const panel = within(dialog).getByRole('tabpanel');
+    const seen: Element[] = [];
+    for (let i = 0; i < 4; i++) {
+      fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
+      seen.push(document.activeElement!);
+    }
+    // M -> tab One -> its panel -> Close -> back to M. Tab "Two" (tabindex=-1) and S/L are never stops.
+    expect(seen).toEqual([tabOne, panel, close, radioM]);
+    m.cleanup();
+  });
+
+  it('pulls focus back into the dialog when something outside takes it', () => {
+    const m = mountInPanel(modalWith(content));
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    m.input.focus(); // e.g. the chat composer auto-focusing after a reply
+    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
+    m.cleanup();
+  });
+
+  it('moves focus in once per open, not again when the surface updates', () => {
+    const surface = modalWith([
+      { id: 'body', component: 'Column', children: ['a', 'b'] },
+      { id: 'a', component: 'Button', child: 'a_l', action: { functionCall: { call: 'openUrl', args: { url: 'https://example.com' } } } },
+      { id: 'a_l', component: 'Text', text: 'First' },
+      { id: 'b', component: 'Text', text: { path: '/note' } },
+    ]);
+    surface.dataModel = { note: 'one' };
+    const { rerender } = render(<A2UISurface surface={surface} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    const close = within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' });
+    close.focus();
+    rerender(<A2UISurface surface={{ ...surface, dataModel: { note: 'two' }, components: { ...surface.components } }} />);
+    expect(screen.getByText('two')).toBeTruthy();
+    expect(document.activeElement).toBe(close);
+  });
+});
+
+describe('fix round 1: R3 Modal trigger', () => {
+  const body = [{ id: 'body', component: 'Text', text: 'Inside' }];
+
+  it('renders no trigger wrapper (and no tab stop) while the trigger component is missing', () => {
+    const { container } = render(<A2UISurface surface={surfaceOf([{ id: 'root', component: 'Modal', trigger: 'nope', content: 'body' }, ...body])} />);
+    expect(container.querySelector('.a2ui-modal-trigger')).toBeNull();
+    expect(container.querySelector('[tabindex]')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('a trigger containing controls has no role or tab stop of its own; activating a control opens the dialog instead', () => {
+    const onAction = vi.fn();
+    const { container } = render(<A2UISurface onAction={onAction} surface={modalWith(body, { id: 'open', component: 'Row', children: ['title', 'btn'] }).components && surfaceOf([
+      { id: 'root', component: 'Modal', trigger: 'open', content: 'body' },
+      { id: 'open', component: 'Row', children: ['title', 'btn'] },
+      { id: 'title', component: 'Text', text: 'Tent' },
+      { id: 'btn', component: 'Button', child: 'btn_l', action: { event: { name: 'buy' } } },
+      { id: 'btn_l', component: 'Text', text: 'Info' },
+      ...body,
+    ])} />);
+    const wrapper = container.querySelector('.a2ui-modal-trigger') as HTMLElement;
+    expect(wrapper.getAttribute('role')).toBeNull();
+    expect(wrapper.hasAttribute('tabindex')).toBe(false);
+    const btn = screen.getByRole('button', { name: 'Info' });
+    fireEvent.click(btn);
+    expect(onAction).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+    expect(document.activeElement).toBe(btn);
+  });
+
+  it('a trigger without controls is the control, named by its text or "Open details"', () => {
+    const { unmount } = render(<A2UISurface surface={surfaceOf([
+      { id: 'root', component: 'Modal', trigger: 'pic', content: 'body' },
+      { id: 'pic', component: 'Image', url: 'https://example.com/a.png' },
+      ...body,
+    ])} />);
+    const t = screen.getByRole('button', { name: 'Open details' });
+    expect(t.tabIndex).toBe(0);
+    fireEvent.keyDown(t, { key: 'Enter' });
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    unmount();
+  });
+
+  it('does not run an openUrl action on the trigger Button', () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    render(<A2UISurface surface={surfaceOf([
+      { id: 'root', component: 'Modal', trigger: 'terms', content: 'body' },
+      { id: 'terms', component: 'Button', child: 'terms_l', variant: 'borderless', action: { functionCall: { call: 'openUrl', args: { url: 'https://example.com/terms' } } } },
+      { id: 'terms_l', component: 'Text', text: 'Terms' },
+      ...body,
+    ])} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Terms' }));
+    expect(open).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    open.mockRestore();
+  });
+});
 
