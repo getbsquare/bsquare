@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import A2UISurface from './A2UISurface';
 import { BASIC_CATALOG_ID, SurfaceState, setAtPointer } from './surface';
+import { tabbablesIn } from './A2UIContainers';
 
 const productSurface = (): SurfaceState => ({
   surfaceId: 'products-1',
@@ -1210,5 +1211,39 @@ describe('fix round 2: T5 date limits and offsets', () => {
     expect(toInputValue('2026-12-01T14:30-1200', 'datetime-local')).toBe('2026-12-01T14:30');
     expect(toInputValue('2026-12-01T14:30+05', 'datetime-local')).toBe('2026-12-01T14:30');
     expect(toInputValue('14:30:00.5Z', 'time')).toBe('14:30');
+  });
+});
+
+describe('fix round 3: inert content is never a Tab stop', () => {
+  const nestedCardTrigger = () => surfaceOf([
+    { id: 'root', component: 'Modal', trigger: 'openA', content: 'bodyA' },
+    { id: 'openA', component: 'Button', child: 'la', action: { event: { name: 'a' } } },
+    { id: 'la', component: 'Text', text: 'Open A' },
+    { id: 'bodyA', component: 'Column', children: ['modalB', 'openC'] },
+    { id: 'modalB', component: 'Modal', trigger: 'cardB', content: 'bodyB' },
+    { id: 'cardB', component: 'Card', child: 'fieldB' },
+    { id: 'fieldB', component: 'TextField', label: 'Note', value: { path: '/note' } },
+    { id: 'bodyB', component: 'Text', text: 'In B' },
+    { id: 'openC', component: 'Button', child: 'lc', action: { event: { name: 'c' } } },
+    { id: 'lc', component: 'Text', text: 'Open C' },
+  ], { note: 'x' });
+
+  it('tabbablesIn skips anything at or under [inert]', () => {
+    const box = document.createElement('div');
+    box.innerHTML = '<button>a</button><div inert><button>b</button><input></div><button inert>c</button><button>d</button>';
+    expect(tabbablesIn(box).map(el => el.textContent || el.tagName)).toEqual(['a', 'd']);
+  });
+
+  it('Tab and Shift+Tab move past a nested non-Button Modal trigger', () => {
+    render(<A2UISurface surface={nestedCardTrigger()} onDataChange={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open A' }));
+    const dialog = screen.getByRole('dialog');
+    const wrapperB = dialog.querySelector('.a2ui-modal-trigger') as HTMLElement;
+    const openC = within(dialog).getByRole('button', { name: 'Open C' });
+    wrapperB.focus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
+    expect(document.activeElement).toBe(openC);
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(wrapperB);
   });
 });
