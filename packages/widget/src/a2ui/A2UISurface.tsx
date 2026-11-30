@@ -2,6 +2,7 @@
 // Unknown components render nothing; missing child ids are tolerated (streaming).
 import React from 'react';
 import InlineChart from '../components/InlineChart';
+import { A2UICarousel, A2UIModal, A2UITabs } from './A2UIContainers';
 import { A2UIChoicePicker, A2UIDateTimeInput, A2UISlider, dateTimeKind, normalizeOptions, toStringList } from './A2UIInputs';
 import {
   A2UIAction,
@@ -115,6 +116,11 @@ export const A2UISurface: React.FC<A2UISurfaceProps> = ({ surface, onAction, onD
       case 'Column':
       case 'List': {
         const horizontal = c.component === 'Row' || (c.component === 'List' && c.direction === 'horizontal');
+        if (c.component === 'List' && horizontal) {
+          // Two or more items: a swipeable carousel with Previous/Next buttons.
+          const items = renderChildren(c.children, scope, depth, nextStack).filter(n => n != null);
+          if (items.length > 1) return <A2UICarousel key={key} style={style} items={items} alignItems={FLEX_ALIGN[c.align] || 'stretch'} />;
+        }
         return (
           <div key={key} className={`a2ui-${c.component.toLowerCase()}`}
             style={{
@@ -129,6 +135,19 @@ export const A2UISurface: React.FC<A2UISurfaceProps> = ({ surface, onAction, onD
           </div>
         );
       }
+      case 'Tabs': {
+        const tabs = (Array.isArray(c.tabs) ? c.tabs : []).filter((t: any) => t && typeof t.child === 'string');
+        return (
+          <A2UITabs key={key} style={style} titles={tabs.map((t: any) => str(t.title, scope) ?? '')}
+            renderPanel={i => render(tabs[i].child, scope, depth + 1, nextStack)} />
+        );
+      }
+      case 'Modal':
+        return (
+          <A2UIModal key={key} style={style} triggerIsButton={components[c.trigger]?.component === 'Button'}
+            label={labelOf(c.trigger, scope)} trigger={render(c.trigger, scope, depth + 1, nextStack)}
+            renderContent={() => render(c.content, scope, depth + 1, nextStack)} />
+        );
       case 'Card':
         return <div key={key} className="a2ui-card" style={style}>{render(c.child, scope, depth + 1, nextStack)}</div>;
       case 'Divider':
