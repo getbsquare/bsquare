@@ -123,9 +123,10 @@ are skipped rather than breaking the card.
 Inputs (`text_field`, `checkbox`, `choice_picker`, `slider`, `date_time_input`,
 `stepper`) write to the data model only when their value is a binding. With a
 literal value they are read-only. Without a `label`, they still get an
-accessible name ("Slider", "Date", "Time", "Date and time", "Options"). Values of the wrong type or out of range are
-clamped or ignored: a slider value above `max` shows `max`, and a date that
-isn't ISO 8601 shows an empty field.
+accessible name ("Slider", "Date", "Time", "Date and time", "Options").
+
+Values of the wrong type or out of range are clamped or ignored: a slider value
+above `max` shows `max`, and a date that isn't ISO 8601 shows an empty field.
 
 `date_time_input` accepts `YYYY-MM-DD`, `HH:MM` (optionally with seconds and
 a fraction), or a date and a time joined by `T` or a space. It shows the date
@@ -152,7 +153,8 @@ shown.
 The dialog covers the chat panel, not the page. While it's open, the rest of
 the panel can't be reached with the mouse, Tab or a screen reader. It closes
 with its close button, Escape, or a click outside it. A button inside the
-dialog that fires an action closes it too, so the reply in the chat is visible.
+dialog that fires an `event` action closes it too, so the reply in the chat is
+visible. An `openUrl` button leaves it open.
 
 ### Example: a product carousel
 
