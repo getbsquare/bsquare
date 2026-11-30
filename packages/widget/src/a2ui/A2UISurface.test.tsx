@@ -724,8 +724,19 @@ describe('fix round 1: R3 Modal trigger', () => {
   });
 });
 
-describe('fix round 1: R6 Stepper', () => {
-  it('writes the clamped value back once so the display and the model agree', () => {
+/** Holds the surface in state and applies onDataChange like useAGUI does; counts writes. */
+function liveSurface(initial: SurfaceState, onAction = vi.fn()) {
+  const writes: any[] = [];
+  const Harness = () => {
+    const [s, set] = React.useState(initial);
+    return <A2UISurface surface={s} onAction={onAction}
+      onDataChange={(_, p, v) => { writes.push([p, v]); set(x => ({ ...x, dataModel: setAtPointer(x.dataModel, p, v) })); }} />;
+  };
+  return { ...render(<Harness />), writes, onAction };
+}
+
+describe('fix round 2: T1 Stepper shows the bound value, writes only on a press (or min once on mount)', () => {
+  it('writes min once on mount for a missing or non-number value, and never for a finite number', () => {
     const onDataChange = vi.fn();
     const surface = surfaceOf([
       { id: 'root', component: 'Column', children: ['hi', 'missing', 'junk', 'ok'] },
@@ -735,29 +746,80 @@ describe('fix round 1: R6 Stepper', () => {
       { id: 'ok', component: 'Stepper', value: { path: '/ok' } },
     ], { hi: 20, junk: 'lots', ok: 3 });
     const { rerender } = render(<A2UISurface surface={surface} onDataChange={onDataChange} />);
-    expect(onDataChange.mock.calls).toEqual([['s', '/hi', 9], ['s', '/missing', 1], ['s', '/junk', 2]]);
-    rerender(<A2UISurface surface={{ ...surface }} onDataChange={onDataChange} />);
-    expect(onDataChange).toHaveBeenCalledTimes(3);
+    expect(onDataChange.mock.calls).toEqual([['s', '/missing', 1], ['s', '/junk', 2]]);
+    rerender(<A2UISurface surface={{ ...surface, dataModel: { hi: 20, junk: 'still bad', ok: 'now bad' } }} onDataChange={onDataChange} />);
+    expect(onDataChange).toHaveBeenCalledTimes(2); // later renders never write
   });
 
-  it('sends what it shows: a sibling Button gets the clamped quantity', () => {
-    const onAction = vi.fn();
-    const initial = surfaceOf([
+  it('shows an out-of-range value as it is; + is disabled above max and − brings it into range', () => {
+    const { writes } = liveSurface(surfaceOf([{ id: 'root', component: 'Stepper', label: 'Qty', max: 9, value: { path: '/qty' } }], { qty: 20 }));
+    expect(within(screen.getByRole('group', { name: 'Qty' })).getByText('20')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Increase' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Decrease' }));
+    expect(writes).toEqual([['/qty', 9]]);
+    expect(screen.getByText('9')).toBeTruthy();
+  });
+
+  it('brings a value below min up with one + press, and − is disabled there', () => {
+    const { writes } = liveSurface(surfaceOf([{ id: 'root', component: 'Stepper', label: 'Qty', min: 1, max: 9, value: { path: '/qty' } }], { qty: -3 }));
+    expect(screen.getByText('-3')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Decrease' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Increase' }));
+    expect(writes).toEqual([['/qty', 1]]);
+  });
+
+  it('sends what it shows: a sibling Button gets the displayed out-of-range quantity', () => {
+    const { onAction } = liveSurface(surfaceOf([
       { id: 'root', component: 'Row', children: ['qty', 'add'] },
       { id: 'qty', component: 'Stepper', max: 9, value: { path: '/qty' } },
       { id: 'add', component: 'Button', child: 'l', action: { event: { name: 'add', context: { quantity: { path: '/qty' } } } } },
       { id: 'l', component: 'Text', text: 'Add' },
-    ], { qty: 20 });
-    const Harness = () => {
-      const [s, set] = React.useState(initial);
-      return <A2UISurface surface={s} onAction={onAction} onDataChange={(_, p, v) => set(x => ({ ...x, dataModel: setAtPointer(x.dataModel, p, v) }))} />;
-    };
-    render(<Harness />);
-    expect(screen.getByText('9')).toBeTruthy();
+    ], { qty: 20 }));
+    expect(screen.getByText('20')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-    expect(onAction.mock.calls[0][0].context).toEqual({ quantity: 9 });
+    expect(onAction.mock.calls[0][0].context).toEqual({ quantity: 20 });
   });
 
+  it('two Steppers on one path with disjoint bounds settle with zero writes', async () => {
+    const { writes } = liveSurface(surfaceOf([
+      { id: 'root', component: 'Column', children: ['a', 'b'] },
+      { id: 'a', component: 'Stepper', label: 'A', min: 1, max: 5, value: { path: '/x' } },
+      { id: 'b', component: 'Stepper', label: 'B', min: 10, max: 20, value: { path: '/x' } },
+    ], { x: 7 }));
+    await new Promise(r => setTimeout(r, 50));
+    expect(writes).toEqual([]);
+    expect(within(screen.getByRole('group', { name: 'A' })).getByText('7')).toBeTruthy();
+    expect(within(screen.getByRole('group', { name: 'B' })).getByText('7')).toBeTruthy();
+  });
+
+  it('a TextField on the same path can be cleared without the Stepper snapping it back', async () => {
+    const { writes } = liveSurface(surfaceOf([
+      { id: 'root', component: 'Column', children: ['tf', 'st'] },
+      { id: 'tf', component: 'TextField', label: 'Quantity text', value: { path: '/qty' } },
+      { id: 'st', component: 'Stepper', label: 'Qty', min: 1, max: 9, value: { path: '/qty' } },
+    ], { qty: 3 }));
+    fireEvent.change(screen.getByLabelText('Quantity text'), { target: { value: '' } });
+    await new Promise(r => setTimeout(r, 50));
+    expect((screen.getByLabelText('Quantity text') as HTMLInputElement).value).toBe('');
+    expect(writes).toEqual([['/qty', '']]);
+  });
+
+  it('a card whose quantity is missing sends min when its button is pressed', () => {
+    const { onAction } = liveSurface(surfaceOf([
+      { id: 'root', component: 'List', children: { path: '/products', componentId: 'card' } },
+      { id: 'card', component: 'Row', children: ['qty', 'add'] },
+      { id: 'qty', component: 'Stepper', min: 2, value: { path: 'qty' } },
+      { id: 'add', component: 'Button', child: 'l', action: { event: { name: 'add', context: { product: { path: 'name' }, quantity: { path: 'qty' } } } } },
+      { id: 'l', component: 'Text', text: 'Add' },
+    ], { products: [{ name: 'Tent' }, { name: 'Stove', qty: 4 }] }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add' })[0]);
+    expect(onAction.mock.calls[0][0].context).toEqual({ product: 'Tent', quantity: 2 });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add' })[1]);
+    expect(onAction.mock.calls[1][0].context).toEqual({ product: 'Stove', quantity: 4 });
+  });
+});
+
+describe('fix round 1: R6 Stepper', () => {
   it('steps exactly: keeps the value\'s fraction, handles tiny and scientific steps, falls back to 1', () => {
     const onDataChange = vi.fn();
     render(<A2UISurface onDataChange={onDataChange} surface={surfaceOf([

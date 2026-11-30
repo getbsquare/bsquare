@@ -190,9 +190,12 @@ quantity in its own item (`/products/0/qty`, `/products/1/qty`, ...). The
 button's `bind("qty")` is resolved on click, so `add_to_cart` gets the current
 value, for example `{"product": "Trail Stove", "quantity": 2}`.
 
-The stepper sends what it shows. If an item has no `qty`, or one that isn't a
-number or is outside `min`..`max`, the stepper writes the number it shows
-(`min`, or the nearest bound) into the data model when it appears.
+The stepper shows the bound number as it is, so the button sends what the user
+sees. A number outside `min`..`max` is shown unchanged; one press of − or +
+moves it by `step` and brings it into range (a button that can't move it that
+way is disabled). If an item has no `qty`, or one that isn't a number, the
+stepper writes `min` into the data model once, when it first appears. It never
+writes on its own after that.
 
 **Not implemented yet:** Video, AudioPlayer, input validation (`checks`),
 themes, custom catalogs and ChoicePicker `filterable` (accepted and ignored).
