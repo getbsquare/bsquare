@@ -110,7 +110,7 @@ pass `send_data_model=True` to `render_surface`.
 | `text_field(id, label, value_path, variant=)`         | `variant`: `shortText`, `longText`, `number`, `obscured`                     |
 | `checkbox(id, label, value_path)`                     | boolean bound to `value_path`                                                |
 | `choice_picker(id, label, [(label, value), ...], value_path, variant=, display_style=)` | `value_path` holds a list of the chosen values. `variant`: `mutuallyExclusive` (default) or `multipleSelection`. `display_style`: `checkbox` (default) or `chips` |
-| `slider(id, label, value_path, max=, min=)`           | number bound to `value_path`; `min` defaults to 0                            |
+| `slider(id, label, value_path, max=, min=, step=)`    | number bound to `value_path`; `min` defaults to 0. `step` is a BSquare extension; without it the step is 1 for whole-number ranges and 1/100 of the range otherwise |
 | `date_time_input(id, label, value_path, date=, time=, min=, max=)` | ISO 8601 string bound to `value_path`. `date=True, time=False` by default |
 | `chart(id, spec)`                                     | BSquare extension: bar or line chart, see [CHART_SPEC.md](../packages/widget/CHART_SPEC.md) |
 | `rating(id, value, max=, count=)`                     | BSquare extension: read-only stars with half-star precision. `max` defaults to 5; `count` is shown as `(128)` |
@@ -122,7 +122,8 @@ are skipped rather than breaking the card.
 
 Inputs (`text_field`, `checkbox`, `choice_picker`, `slider`, `date_time_input`,
 `stepper`) write to the data model only when their value is a binding. With a
-literal value they are read-only. Values of the wrong type or out of range are
+literal value they are read-only. Without a `label`, they still get an
+accessible name ("Slider", "Date", "Time", "Date and time", "Options"). Values of the wrong type or out of range are
 clamped or ignored: a slider value above `max` shows `max`, and a date that
 isn't ISO 8601 shows an empty field.
 

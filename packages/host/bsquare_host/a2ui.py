@@ -176,9 +176,21 @@ def choice_picker(
     )
 
 
-def slider(id: str, label: Optional[Dynamic], value_path: str, *, max: float, min: Optional[float] = None) -> Component:
-    """Range slider bound to a number. ``min`` defaults to 0."""
-    return _c(id, "Slider", label=label, value=bind(value_path), max=max, min=min)
+def slider(
+    id: str,
+    label: Optional[Dynamic],
+    value_path: str,
+    *,
+    max: float,
+    min: Optional[float] = None,
+    step: Optional[float] = None,
+) -> Component:
+    """Range slider bound to a number. ``min`` defaults to 0.
+
+    ``step`` is a BSquare extension (the catalog has none). Without it the widget
+    uses 1 for whole-number ranges and 1/100 of the range otherwise.
+    """
+    return _c(id, "Slider", label=label, value=bind(value_path), max=max, min=min, step=step)
 
 
 def date_time_input(
