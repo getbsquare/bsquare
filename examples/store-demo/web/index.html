@@ -162,18 +162,23 @@
       const PAGES = ['home', 'outerwear', 'packs', 'camp', 'accessories'];
 
       // ---- page navigation (each category is a page; "home" shows everything) ----
-      function setPage(page) {
+      let currentPage = 'home';
+      // tolerate fuzzy values from the agent: "Camp", "camp page", "the camp section" → "camp"
+      function resolvePage(page) {
         const raw = String(page || '').toLowerCase().trim();
-        // tolerate fuzzy values from the agent: "Camp", "camp page", "the camp section" → "camp"
-        const p = PAGES.find((id) => id === raw)
+        return PAGES.find((id) => id === raw)
           || PAGES.find((id) => id !== 'home' && raw.includes(id))
           || 'home';
+      }
+      function setPage(page, { scroll = true } = {}) {
+        const p = resolvePage(page);
+        currentPage = p;
         document.querySelectorAll('.nw-page').forEach((sec) => {
           sec.hidden = !(p === 'home' || sec.dataset.page === p);
         });
         document.querySelectorAll('.nw-links a').forEach((a) => a.classList.toggle('active', a.dataset.page === p));
         $('#nw-crumb').textContent = p === 'home' ? 'All gear' : p.charAt(0).toUpperCase() + p.slice(1);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
         return p;
       }
       document.querySelectorAll('[data-page]').forEach((el) => {
@@ -223,12 +228,25 @@
         cards().forEach((c) => c.classList.remove('nw-highlight'));
       }
 
+      // ---- agent cursor targets ------------------------------------------------
+      // A `target` tells the widget which element an action works on; its cursor glides
+      // there before the handler runs. A card on a hidden category page has no size, so
+      // first switch to the card's page (without scrolling: the cursor scrolls to it).
+      function cardTarget(name, { ownPage = false } = {}) {
+        const card = name ? findCard(name) : null;
+        if (!card) return null;
+        const hidden = card.closest('.nw-page').hidden;
+        if (hidden || (ownPage && currentPage !== card.dataset.cat)) setPage(card.dataset.cat, { scroll: false });
+        return card;
+      }
+
       // ---- host actions the agent can call -----------------------------------
       const hostActions = [
         {
           name: 'navigate_to_page',
           description: 'Switch the store to a page (home, outerwear, packs, camp, accessories)',
           parameters: { page: { type: 'string', description: 'Page id', required: true } },
+          target: (p) => `.nw-links a[data-page="${resolvePage(p.page)}"]`,
           handler: (p) => ({ success: true, page: setPage(p.page) }),
         },
         {
@@ -238,12 +256,14 @@
             product: { type: 'string', description: 'Exact product name to spotlight ONE item', required: false },
             category: { type: 'string', description: 'Category or "all" to spotlight a group', required: false },
           },
+          // one product: the cursor points at its card (on the card's own category page)
+          target: (p) => (p.product ? cardTarget(p.product, { ownPage: true }) : null),
           handler: (p) => {
             clearHighlights();
             if (p.product) {
               const card = findCard(p.product);
               if (!card) throw new Error('No such product: ' + p.product);
-              setPage(card.dataset.cat);
+              if (currentPage !== card.dataset.cat) setPage(card.dataset.cat);
               card.classList.add('nw-highlight');
               setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120);
               setTimeout(() => card.classList.remove('nw-highlight'), 4000);
@@ -265,6 +285,7 @@
             product: { type: 'string', description: 'Exact product name', required: true },
             quantity: { type: 'number', description: 'How many (default 1)', required: false },
           },
+          target: (p) => cardTarget(p.product),
           handler: (p) => {
             const qty = Math.max(1, parseInt(p.quantity, 10) || 1);
             const card = findCard(p.product);
@@ -277,6 +298,7 @@
           name: 'get_cart',
           description: 'Read the current cart contents (items, quantities, total)',
           parameters: {},
+          target: '.nw-cart',
           handler: () => ({
             success: true,
             items: Object.entries(cart).map(([product, i]) => ({ product, quantity: i.qty, price: i.price })),
