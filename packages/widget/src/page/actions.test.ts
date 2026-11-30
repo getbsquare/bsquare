@@ -29,13 +29,14 @@ describe('createPageActions configuration', () => {
     expect(createPageActions(false)).toEqual([]);
   });
 
-  it('always returns all five actions, with metadata and a target hook', () => {
+  it('always returns all five actions with metadata; only enabled ones have a target hook', () => {
     const { actions } = setup(true);
     expect(actions.map((a) => a.name)).toEqual([...PAGE_ACTION_NAMES]);
     for (const a of actions) {
       expect(a.description.length).toBeGreaterThan(10);
-      expect(typeof a.target).toBe('function');
       expect(a.parameters).toBeTypeOf('object');
+      const enabled = (DEFAULT_PAGE_ACTIONS as string[]).includes(a.name);
+      expect(typeof a.target).toBe(enabled ? 'function' : 'undefined');
     }
     expect(setup().by('fill_field').parameters.value).toBeDefined();
     expect(setup().by('fill_field').parameters.target.required).toBe(true);
@@ -292,5 +293,158 @@ describe('target hook', () => {
     await run('read_page');
     const ref = buildOutline().items[0].ref;
     await expect(run('click_element', { target: ref })).resolves.toEqual({ clicked: 'Pay' });
+  });
+});
+
+// --- fix round 1 (adversarial review findings) -------------------------------
+
+describe('R5: actions that are not enabled have no target hook', () => {
+  it('so nothing points at their element before the "not enabled" error', () => {
+    html(`<button>Delete account</button>`);
+    const { by } = setup(['read_page']);
+    for (const name of ['highlight_element', 'scroll_to_element', 'fill_field', 'click_element']) {
+      expect(by(name).target).toBeUndefined();
+    }
+    expect(typeof by('read_page').target).toBe('function');
+  });
+});
+
+describe('R6: disabled means :disabled or aria-disabled', () => {
+  it('refuses fields and buttons inside <fieldset disabled>', async () => {
+    html(`<fieldset disabled><input id="i" aria-label="LockedField" value="orig"><button id="b">LockedBtn</button></fieldset>`);
+    const onClick = vi.fn();
+    $('#b').addEventListener('click', onClick);
+    const { run } = setup(['fill_field', 'click_element']);
+    await expect(run('fill_field', { target: 'LockedField', value: 'hacked' })).rejects.toThrow('"LockedField" is disabled');
+    expect($('#i').value).toBe('orig');
+    await expect(run('click_element', { target: 'LockedBtn' })).rejects.toThrow('"LockedBtn" is disabled');
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it('fill_field refuses aria-disabled fields and editable regions', async () => {
+    html(`<input aria-label="A" aria-disabled="true"><div contenteditable="true" aria-label="Bio" aria-disabled="true">x</div>`);
+    const { run } = setup(['fill_field']);
+    await expect(run('fill_field', { target: 'A', value: 'v' })).rejects.toThrow('"A" is disabled');
+    await expect(run('fill_field', { target: 'Bio', value: 'v' })).rejects.toThrow('"Bio" is disabled');
+    expect($('[contenteditable]').textContent).toBe('x');
+  });
+
+  it('never picks a disabled option or one in a disabled optgroup', async () => {
+    html(`
+      <select id="s" aria-label="Plan">
+        <option value="free" selected>Free</option>
+        <option value="admin" disabled>Admin</option>
+        <optgroup label="Legacy" disabled><option value="old">Old</option></optgroup>
+        <option value="pro">Pro</option>
+      </select>`);
+    const { run } = setup(['fill_field']);
+    await expect(run('fill_field', { target: 'Plan', value: 'admin' })).rejects.toThrow('Options: Free, Pro');
+    await expect(run('fill_field', { target: 'Plan', value: 'Old' })).rejects.toThrow('Options: Free, Pro');
+    expect($('#s').value).toBe('free');
+    await expect(run('fill_field', { target: 'Plan', value: 'pro' })).resolves.toEqual({ filled: 'Plan', value: 'pro' });
+  });
+});
+
+describe('R7: fill_field reports what the control actually holds', () => {
+  const fill = (params: any) => setup(['fill_field']).run('fill_field', params);
+
+  it('throws when a typed input rejects the value, with a format hint', async () => {
+    html(`
+      <input id="n" type="number" aria-label="Guests">
+      <input id="d" type="date" aria-label="Check-in">
+      <input id="t" type="time" aria-label="Arrival">
+      <input id="dt" type="datetime-local" aria-label="Pickup">
+      <input id="c" type="color" aria-label="Colour">
+      <input id="r" type="range" aria-label="Volume" min="0" max="10">
+    `);
+    await expect(fill({ target: 'Guests', value: 'two' })).rejects.toThrow('The field "Guests" did not accept "two". Use a number.');
+    await expect(fill({ target: 'Check-in', value: 'next Friday' })).rejects.toThrow(
+      'The field "Check-in" did not accept "next Friday". Use YYYY-MM-DD.',
+    );
+    await expect(fill({ target: 'Arrival', value: 'noon' })).rejects.toThrow('Use HH:MM (24-hour).');
+    await expect(fill({ target: 'Pickup', value: 'tomorrow' })).rejects.toThrow('Use YYYY-MM-DDTHH:MM.');
+    await expect(fill({ target: 'Colour', value: 'red' })).rejects.toThrow('Use a hex colour like #3366ff.');
+    await expect(fill({ target: 'Volume', value: '50' })).rejects.toThrow('Use a number from 0 to 10.');
+  });
+
+  it('returns the value as the control holds it', async () => {
+    html(`
+      <input id="n" type="number" aria-label="Guests">
+      <input id="d" type="date" aria-label="Check-in">
+      <input id="c" type="color" aria-label="Colour">
+      <input id="x" aria-label="Name">
+    `);
+    await expect(fill({ target: 'Guests', value: '3' })).resolves.toEqual({ filled: 'Guests', value: '3' });
+    await expect(fill({ target: 'Check-in', value: '2026-12-01' })).resolves.toEqual({ filled: 'Check-in', value: '2026-12-01' });
+    await expect(fill({ target: 'Colour', value: '#FF0000' })).resolves.toEqual({ filled: 'Colour', value: '#ff0000' });
+    await expect(fill({ target: 'Name', value: 'two\nlines' })).resolves.toEqual({ filled: 'Name', value: 'twolines' });
+    await expect(fill({ target: 'Name', value: '' })).resolves.toEqual({ filled: 'Name', value: '' });
+  });
+
+  it('reports a checkbox as true/false after the change', async () => {
+    html(`<input id="c" type="checkbox" aria-label="Agree">`);
+    await expect(fill({ target: 'Agree', value: 'on' })).resolves.toEqual({ filled: 'Agree', value: 'true' });
+  });
+
+  it('throws when a checkbox refuses to change', async () => {
+    html(`<input id="c" type="checkbox" aria-label="Agree">`);
+    $('#c').addEventListener('click', (e: Event) => e.preventDefault());
+    await expect(fill({ target: 'Agree', value: 'true' })).rejects.toThrow('The field "Agree" did not accept "true".');
+  });
+
+  it('refuses submit, button, reset and image inputs', async () => {
+    html(`
+      <input id="s" type="submit" value="Send">
+      <input type="button" value="Btn">
+      <input type="reset" value="Clear">
+      <input type="image" alt="Go" aria-label="Img">
+    `);
+    for (const t of ['Send', 'Btn', 'Clear', 'Img']) {
+      await expect(fill({ target: t, value: 'Pwned' })).rejects.toThrow(/not a field/);
+    }
+    expect($('#s').value).toBe('Send');
+  });
+
+  it('does not treat contenteditable="FALSE" or invalid values as editable', async () => {
+    html(`<div id="ce" contenteditable="FALSE" aria-label="Static">original</div><div contenteditable="nope" aria-label="Odd">o</div>`);
+    await expect(fill({ target: 'Static', value: 'x' })).rejects.toThrow(/not a field|No element matches/);
+    expect($('#ce').textContent).toBe('original');
+  });
+
+  it('accepts plaintext-only and uppercase TRUE editing hosts', async () => {
+    html(`<div id="a" contenteditable="plaintext-only" aria-label="A"></div><div id="b" contenteditable="TRUE" aria-label="B"></div>`);
+    await expect(fill({ target: 'A', value: 'hi' })).resolves.toEqual({ filled: 'A', value: 'hi' });
+    await expect(fill({ target: 'B', value: 'yo' })).resolves.toEqual({ filled: 'B', value: 'yo' });
+  });
+
+  it('parses booleans case-insensitively and trimmed', async () => {
+    html(`<input id="c" type="checkbox" aria-label="Agree">`);
+    for (const v of [' True ', 'TRUE', 'ON']) {
+      $('#c').checked = false;
+      await fill({ target: 'Agree', value: v });
+      expect($('#c').checked).toBe(true);
+    }
+    for (const v of ['False', ' OFF ']) {
+      $('#c').checked = true;
+      await fill({ target: 'Agree', value: v });
+      expect($('#c').checked).toBe(false);
+    }
+  });
+});
+
+describe('R1/R3 in actions', () => {
+  it('labels and text respect root', async () => {
+    html(`<label for="f">OUTSIDE_LABEL</label><main id="app"><input id="f" placeholder="Inside"></main>`);
+    const { run } = setup({ actions: ['read_page', 'fill_field'], root: '#app' });
+    await expect(run('fill_field', { target: 'Inside', value: 'v' })).resolves.toEqual({ filled: 'Inside', value: 'v' });
+    const r = await run('read_page', { target: 'Inside' });
+    expect(r.target).toBe('Inside');
+    expect(r.text).not.toContain('OUTSIDE_LABEL');
+  });
+
+  it('a CSS selector is not a target', async () => {
+    html(`<button id="b" class="go">Go</button>`);
+    await expect(setup(['click_element']).run('click_element', { target: '#b' })).rejects.toThrow(/No element matches/);
+    await expect(setup(['click_element']).run('click_element', { target: 'button' })).rejects.toThrow(/No element matches/);
   });
 });
