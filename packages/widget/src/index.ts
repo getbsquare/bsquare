@@ -1,5 +1,7 @@
 import { BSquareAssistant, BSquareAssistantConfig, HostAction } from './inject-entry';
 import type { PageActionName, PageActionsConfig } from './page/actions';
+import type { PointOptions } from './page/cursor';
+import type { HostActionMeta } from './hooks/useAGUI';
 
 /**
  * Mount the injectable agent widget onto the current page.
@@ -15,5 +17,5 @@ export function mountAgent(config: BSquareAssistantConfig = {}): BSquareAssistan
 }
 
 export { BSquareAssistant };
-export type { BSquareAssistantConfig, HostAction, PageActionName, PageActionsConfig };
+export type { BSquareAssistantConfig, HostAction, HostActionMeta, PageActionName, PageActionsConfig, PointOptions };
 export default BSquareAssistant;

@@ -66,7 +66,7 @@ describe('useAGUI host actions', () => {
     });
 
     expect(onExecute).toHaveBeenCalledTimes(1);
-    expect(onExecute).toHaveBeenCalledWith('show_notification', { message: 'hi', level: 'info' });
+    expect(onExecute).toHaveBeenCalledWith('show_notification', { message: 'hi', level: 'info' }, { source: 'agent' });
   });
 
   it('posts the host action result back to /host-action-result', async () => {
@@ -136,7 +136,7 @@ describe('useAGUI host actions', () => {
     await act(async () => {
       await result.current.sendMessage('go');
     });
-    expect(onExecute).toHaveBeenCalledWith('show_notification', { message: 'hi' });
+    expect(onExecute).toHaveBeenCalledWith('show_notification', { message: 'hi' }, { source: 'agent' });
   });
 
   it('records a tool error message when a host action handler throws', async () => {
@@ -359,7 +359,7 @@ describe('useAGUI direct UI actions', () => {
       await result.current.sendA2UIAction(click, 'Add to cart · Tent');
     });
 
-    expect(onExecute).toHaveBeenCalledWith('add_to_cart', { product: 'Tent', quantity: 1 });
+    expect(onExecute).toHaveBeenCalledWith('add_to_cart', { product: 'Tent', quantity: 1 }, { source: 'user' });
     expect(fetchMock).not.toHaveBeenCalled();
     const [userMsg, card] = result.current.messages as any[];
     expect(userMsg).toMatchObject({ role: 'user', display: 'Add to cart · Tent' });

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useAGUI } from '../hooks/useAGUI';
+import { useAGUI, type HostActionMeta } from '../hooks/useAGUI';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import InlineChart from './InlineChart';
@@ -62,7 +62,7 @@ interface ChatInterfaceProps {
   tenantId?: string;
   onWidgetEvent?: (type: string, data: any) => void;
   hostActions?: any[];
-  onExecuteHostAction?: (actionName: string, params: any) => Promise<any>;
+  onExecuteHostAction?: (actionName: string, params: any, meta?: HostActionMeta) => Promise<any>;
   showNewConversationButton?: boolean;
   agentName?: string;
   welcomeMessage?: string;
