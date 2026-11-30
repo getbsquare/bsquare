@@ -156,7 +156,8 @@ arrives, nothing is shown.
 
 The dialog covers the chat panel, not the page. While it's open, the rest of
 the panel can't be reached with the mouse, Tab or a screen reader. It closes
-with its close button, Escape, or a click outside it. A button inside the
+with its close button, Escape, or a click outside it. Escape pressed in a field
+of your page is left to your page. A button inside the
 dialog that fires an `event` action closes it too, so the reply in the chat is
 visible. An `openUrl` button leaves it open. A dialog can open another one;
 Escape closes the top one and focus goes back to its trigger in the one below.

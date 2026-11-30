@@ -1247,3 +1247,36 @@ describe('fix round 3: inert content is never a Tab stop', () => {
     expect(document.activeElement).toBe(wrapperB);
   });
 });
+
+describe('fix round 3: Escape in the host page is left to the host page', () => {
+  it('an Escape in a host-page field neither closes the dialog nor moves focus, and reaches the host', () => {
+    const m = mountInShadowPanel(modalWith([{ id: 'body', component: 'Text', text: 'Inside' }]));
+    const field = document.createElement('input');
+    document.body.appendChild(field);
+    const hostSaw = vi.fn();
+    field.addEventListener('keydown', e => hostSaw(e.key, e.defaultPrevented));
+    fireEvent.click(within(m.container).getByRole('button', { name: 'Details' }));
+    field.focus();
+    expect(document.activeElement).toBe(field);
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(hostSaw).toHaveBeenCalledWith('Escape', false);
+    expect(m.shadow.querySelector('[role=dialog]')).toBeTruthy();
+    expect(document.activeElement).toBe(field);
+    field.remove();
+    m.cleanup();
+  });
+
+  it('still closes on an Escape from inside the widget, or with focus on document.body', () => {
+    const m = mountInShadowPanel(modalWith([{ id: 'body', component: 'Text', text: 'Inside' }]));
+    fireEvent.click(within(m.container).getByRole('button', { name: 'Details' }));
+    const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
+    act(() => { (m.shadow.querySelector('.a2ui-modal-close') as HTMLElement).dispatchEvent(ev); });
+    expect(m.shadow.querySelector('[role=dialog]')).toBeNull();
+    fireEvent.click(within(m.container).getByRole('button', { name: 'Details' }));
+    (m.shadow.activeElement as HTMLElement | null)?.blur();
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(m.shadow.querySelector('[role=dialog]')).toBeNull();
+    m.cleanup();
+  });
+});

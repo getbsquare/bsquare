@@ -170,12 +170,24 @@ export const A2UIModal: React.FC<ModalProps> = ({ trigger, triggerIsButton, getL
       moveFocus((body && tabbablesIn(body)[0]) || closeRef.current || dialog);
     };
 
-    // 2. Only the top dialog reacts. Escape closes it from anywhere: the dialog's root and the
-    //    owner document both listen (Chrome drops focus to document.body when the focused control
-    //    becomes disabled), and each event is handled once. Tab / Shift+Tab cycle inside it.
+    // An event from inside the widget: its path passes through the dialog's root (the shadow
+    // host's subtree), or the dialog lives in the document itself.
+    const fromWidget = (e: Event) => root === doc || e.composedPath().includes(root);
+    // Focus is not on a host-page control: it is in the widget, or dropped to nowhere (see below).
+    const focusOffHostPage = () => {
+      const active = doc.activeElement;
+      return !active || active === doc.body || active === doc.documentElement
+        || (root !== doc && active === (root as ShadowRoot).host);
+    };
+
+    // 2. Only the top dialog reacts. Escape closes it from inside the widget, and also when focus
+    //    has dropped to document.body (Chrome does that when the focused control becomes
+    //    disabled), so the owner document listens too; each event is handled once. An Escape in
+    //    a host-page control is the host page's. Tab / Shift+Tab cycle inside the dialog.
     const onKeyDown = (e: KeyboardEvent) => {
       if (!isTop() || handledEvents.has(e)) return;
       if (e.key === 'Escape') {
+        if (!fromWidget(e) && !focusOffHostPage()) return;
         handledEvents.add(e);
         e.preventDefault();
         e.stopPropagation();
