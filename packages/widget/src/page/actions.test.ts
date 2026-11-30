@@ -343,6 +343,23 @@ describe('R6: disabled means :disabled or aria-disabled', () => {
     expect($('#s').value).toBe('free');
     await expect(run('fill_field', { target: 'Plan', value: 'pro' })).resolves.toEqual({ filled: 'Plan', value: 'Pro' });
   });
+
+  it('selects the matched option itself, not an earlier option sharing its value', async () => {
+    html(`
+      <select id="s" aria-label="Plan">
+        <option value="free" selected>Free</option>
+        <option value="pro" data-bsquare-private>Secret Pro</option>
+        <option value="pro" disabled>Disabled Pro</option>
+        <option value="pro">Public Pro</option>
+      </select>`);
+    const sel = $('#s') as unknown as HTMLSelectElement;
+    const { run } = setup(['fill_field']);
+    await expect(run('fill_field', { target: 'Plan', value: 'Public Pro' })).resolves.toEqual({ filled: 'Plan', value: 'Public Pro' });
+    expect(sel.selectedIndex).toBe(3);
+    sel.selectedIndex = 0;
+    await expect(run('fill_field', { target: 'Plan', value: 'pro' })).resolves.toEqual({ filled: 'Plan', value: 'Public Pro' });
+    expect(sel.selectedIndex).toBe(3);
+  });
 });
 
 describe('R7: fill_field reports what the control actually holds', () => {

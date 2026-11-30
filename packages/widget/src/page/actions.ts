@@ -335,12 +335,17 @@ export function createPageActions(config: PageActionsConfig, deps: PageActionDep
             if (priv) throw new Error(`No such option in "${label}".`);
             throw new Error(`No option "${value}" in "${label}". Options: ${options.map(optionLabel).join(', ')}`);
           }
-          nativeSet(el, match.value);
+          // Select the matched option itself: setting .value would pick the first option with that
+          // value, which may be one the agent can't see or choose.
+          const selectedSetter = Object.getOwnPropertyDescriptor(HTMLOptionElement.prototype, 'selected')?.set;
+          if (selectedSetter) selectedSetter.call(match, true);
+          else match.selected = true;
           fireInputAndChange(el);
-          if (nativeGet(el) !== match.value) throw rejected(label, value);
-          // The selected option's visible label (what the outline shows), never its value attribute.
+          // Reported through the outline's rules: only an option the agent may see is named,
+          // by its visible label, never its value attribute.
           const chosen = sel.selectedOptions[0];
-          return { filled: label, value: report(chosen ? optionLabel(chosen) : '') };
+          if (chosen !== match) throw rejected(label, value);
+          return { filled: label, value: report(optionLabel(chosen)) };
         }
 
         nativeSet(el, String(value));
