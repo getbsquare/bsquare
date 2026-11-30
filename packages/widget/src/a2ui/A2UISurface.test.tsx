@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import A2UISurface from './A2UISurface';
 import { BASIC_CATALOG_ID, SurfaceState, setAtPointer } from './surface';
 
@@ -1029,5 +1029,168 @@ describe('fix round 1: R12/R13 lists and the Modal fallback', () => {
     expect(container.contains(overlay)).toBe(true);
     fireEvent.click(overlay);
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+/** Like mountInPanel, but the panel lives in a shadow root (as in the real widget). */
+function mountInShadowPanel(surface: SurfaceState, props: any = {}) {
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const shadow = host.attachShadow({ mode: 'open' });
+  const panel = document.createElement('div');
+  panel.className = 'bsquare-widget-container';
+  const header = document.createElement('div');
+  const chat = document.createElement('div');
+  const mount = document.createElement('div');
+  chat.appendChild(mount);
+  panel.append(header, chat);
+  shadow.appendChild(panel);
+  const r = render(<A2UISurface surface={surface} {...props} />, { container: mount as any });
+  return { ...r, shadow, panel, header, chat, cleanup: () => { r.unmount(); host.remove(); } };
+}
+
+const flush = () => new Promise(r => setTimeout(r, 0));
+
+describe('fix round 2: T3 Escape always closes, focus never drops out', () => {
+  const stepperModal = () => modalWith([
+    { id: 'body', component: 'Column', children: ['st'] },
+    { id: 'st', component: 'Stepper', label: 'Qty', min: 1, max: 2, value: { path: '/qty' } },
+  ]);
+
+  it('closes on an Escape dispatched on document.body while the dialog is in a shadow root', () => {
+    const m = mountInShadowPanel(modalWith([{ id: 'body', component: 'Text', text: 'Inside' }]));
+    fireEvent.click(within(m.container).getByRole('button', { name: 'Details' }));
+    expect(m.shadow.querySelector('[role=dialog]')).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(m.shadow.querySelector('[role=dialog]')).toBeNull();
+    m.cleanup();
+  });
+
+  it('handles one Escape once even though it reaches both the document and the shadow root', () => {
+    const m = mountInShadowPanel(modalWith([{ id: 'body', component: 'Text', text: 'Inside' }]));
+    fireEvent.click(within(m.container).getByRole('button', { name: 'Details' }));
+    const dialog = m.shadow.querySelector('[role=dialog]') as HTMLElement;
+    const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
+    const prevent = vi.spyOn(ev, 'preventDefault');
+    act(() => { dialog.dispatchEvent(ev); });
+    expect(prevent).toHaveBeenCalledTimes(1);
+    expect(m.shadow.querySelector('[role=dialog]')).toBeNull();
+    m.cleanup();
+  });
+
+  it('moves focus to the dialog when the focused control becomes disabled', async () => {
+    const state: SurfaceState = stepperModal();
+    state.dataModel = { qty: 1 };
+    const Harness = () => {
+      const [s, set] = React.useState(state);
+      return <A2UISurface surface={s} onDataChange={(_, p, v) => set(x => ({ ...x, dataModel: setAtPointer(x.dataModel, p, v) }))} />;
+    };
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    const dialog = screen.getByRole('dialog');
+    const inc = within(dialog).getByRole('button', { name: 'Increase' });
+    inc.focus();
+    fireEvent.click(inc);
+    expect((inc as HTMLButtonElement).disabled).toBe(true);
+    await flush();
+    expect(document.activeElement).toBe(dialog);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('moves focus to the dialog when the focused control is removed', async () => {
+    const surface = modalWith([
+      { id: 'body', component: 'Column', children: { path: '/items', componentId: 'item' } },
+      { id: 'item', component: 'Button', child: 'item_l', action: { functionCall: { call: 'openUrl', args: { url: 'https://example.com' } } } },
+      { id: 'item_l', component: 'Text', text: { path: 'name' } },
+    ]);
+    surface.dataModel = { items: [{ name: 'One' }] };
+    const { rerender } = render(<A2UISurface surface={surface} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    const dialog = screen.getByRole('dialog');
+    within(dialog).getByRole('button', { name: 'One' }).focus();
+    rerender(<A2UISurface surface={{ ...surface, dataModel: { items: [] } }} />);
+    await flush();
+    expect(document.activeElement).toBe(dialog);
+  });
+});
+
+describe('fix round 2: T4 nested dialogs', () => {
+  const nested = () => surfaceOf([
+    { id: 'root', component: 'Modal', trigger: 'openA', content: 'bodyA' },
+    { id: 'openA', component: 'Button', child: 'la', action: { event: { name: 'a' } } },
+    { id: 'la', component: 'Text', text: 'Open A' },
+    { id: 'bodyA', component: 'Column', children: ['textA', 'modalB'] },
+    { id: 'textA', component: 'Text', text: 'In A' },
+    { id: 'modalB', component: 'Modal', trigger: 'openB', content: 'bodyB' },
+    { id: 'openB', component: 'Button', child: 'lb', action: { event: { name: 'b' } } },
+    { id: 'lb', component: 'Text', text: 'Open B' },
+    { id: 'bodyB', component: 'Column', children: ['textB', 'okB'] },
+    { id: 'textB', component: 'Text', text: 'In B' },
+    { id: 'okB', component: 'Button', child: 'lok', action: { functionCall: { call: 'openUrl', args: { url: 'https://example.com' } } } },
+    { id: 'lok', component: 'Text', text: 'OK B' },
+  ]);
+  const dialogs = () => screen.queryAllByRole('dialog', { hidden: true });
+
+  it('in the widget panel: Escape closes only the top dialog, focus returns to its trigger, inert is restored exactly', () => {
+    const m = mountInPanel(nested());
+    fireEvent.click(screen.getByRole('button', { name: 'Open A' }));
+    const overlayA = dialogs()[0].parentElement!;
+    fireEvent.click(within(dialogs()[0]).getByRole('button', { name: 'Open B' }));
+    expect(dialogs()).toHaveLength(2);
+    expect(overlayA.hasAttribute('inert')).toBe(true);
+    expect(m.header.hasAttribute('inert')).toBe(true);
+    const dialogB = dialogs()[1];
+    expect(dialogB.contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(dialogs()).toHaveLength(1);
+    expect(overlayA.hasAttribute('inert')).toBe(false);
+    expect(m.header.hasAttribute('inert')).toBe(true);
+    expect(document.activeElement).toBe(within(dialogs()[0]).getByRole('button', { name: 'Open B' }));
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(dialogs()).toHaveLength(0);
+    expect(m.header.hasAttribute('inert')).toBe(false);
+    expect(m.chat.hasAttribute('inert')).toBe(false);
+    expect(m.already.hasAttribute('inert')).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open A' }));
+    m.cleanup();
+  });
+
+  it('only the top dialog traps Tab and pulls focus back', () => {
+    const m = mountInPanel(nested());
+    fireEvent.click(screen.getByRole('button', { name: 'Open A' }));
+    fireEvent.click(within(dialogs()[0]).getByRole('button', { name: 'Open B' }));
+    const dialogB = dialogs()[1];
+    const seen: Element[] = [];
+    for (let i = 0; i < 3; i++) {
+      fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
+      seen.push(document.activeElement!);
+    }
+    expect(seen.every(el => dialogB.contains(el))).toBe(true);
+    within(dialogs()[0]).getByRole('button', { name: 'Open B' }).focus(); // A's content, behind B
+    expect(dialogB.contains(document.activeElement)).toBe(true);
+    m.cleanup();
+  });
+
+  it('without a panel: opening B makes the rest of A inert, Escape closes B then A, inert is restored', () => {
+    const { container } = render(<A2UISurface surface={nested()} />);
+    const inertNow = () => Array.from(container.querySelectorAll('*')).filter(el => el.hasAttribute('inert'));
+    const initial = inertNow();
+    fireEvent.click(screen.getByRole('button', { name: 'Open A' }));
+    const dialogA = dialogs()[0];
+    const closeA = within(dialogA).getAllByRole('button', { name: 'Close' })[0];
+    const withA = inertNow();
+    fireEvent.click(within(dialogA).getByRole('button', { name: 'Open B' }));
+    expect(dialogs()).toHaveLength(2);
+    expect(closeA.closest('[inert]')).toBeTruthy();
+    const dialogB = dialogs()[1];
+    expect(dialogB.closest('[inert]')).toBeNull();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(dialogs()).toHaveLength(1);
+    expect(closeA.closest('[inert]')).toBeNull();
+    expect(inertNow()).toEqual(withA);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(dialogs()).toHaveLength(0);
+    expect(inertNow()).toEqual(initial);
   });
 });
