@@ -84,6 +84,9 @@ interface HostAction {
   description: string;
   parameters: Record<string, { type: string; description: string; required?: boolean }>;
   handler: (params: any) => any | Promise<any>; // the return value goes back to the agent
+  // Optional: the element the action works on, so the agent cursor can point at it.
+  // A CSS selector, or a function of the arguments returning an element or a selector.
+  target?: string | ((params: any) => Element | string | null | undefined);
 }
 ```
 
@@ -94,6 +97,34 @@ After that it tells the model the action is taking longer than expected.
 
 More in the [page actions guide](https://github.com/getbsquare/bsquare/blob/main/docs/page-actions.md).
 
+## Built-in page actions (`pageActions`)
+
+The widget can read and work with an ordinary page without any handlers:
+
+```js
+BSquare.mountAgent({ apiUrl, pageActions: true });
+```
+
+`true` enables `read_page`, `highlight_element` and `scroll_to_element`.
+`fill_field` and `click_element` change the page, so you have to name them:
+`pageActions: ["read_page", "fill_field", "click_element"]`. To keep the agent
+inside one part of the page, use `{ actions: [...], root: "#app" }`.
+
+On the backend, register the same list with `page_tools.register(agent, [...])`
+from `getbsquare`. Password and card fields are never read. Mark parts of your
+page with `data-bsquare-ignore` to hide them from the agent, and with
+`data-bsquare-private` to hide field values. Details, privacy rules and
+security notes are in the
+[page actions guide](https://github.com/getbsquare/bsquare/blob/main/docs/page-actions.md#built-in-page-actions).
+
+## Agent cursor
+
+When the agent runs a page action that has a `target`, a small cursor with the
+agent's name glides from the chat to the element and a ring pulses around it.
+Then the action runs. The built-in actions have targets already. The action
+waits at most 800 ms for the cursor. Visitors who prefer reduced motion get the
+ring only. Turn it off with `agentCursor: false`.
+
 ## Options
 
 `mountAgent(config)` accepts:
@@ -102,6 +133,8 @@ More in the [page actions guide](https://github.com/getbsquare/bsquare/blob/main
 | --------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `apiUrl`                    | `"http://localhost:8001"` | Backend base URL. `/agent` and `/host-action-result` are appended.                                                                                            |
 | `hostActions`               | `[]`                      | Page actions the agent can run (see above).                                                                                                                   |
+| `pageActions`               | off                       | Built-in page actions. `true` enables `read_page`, `highlight_element` and `scroll_to_element`. An array names the actions; `{ actions, root }` also limits them to one element. |
+| `agentCursor`               | `true`                    | Show the agent cursor for page actions that have a `target`. `false` turns it off (`highlight_element` still shows its ring).                              |
 | `agentName`                 | `"Assistant"`             | Title in the widget header.                                                                                                                                   |
 | `welcomeMessage`            | built-in greeting         | First message shown in an empty chat.                                                                                                                         |
 | `suggestions`               | `[]`                      | Starter-prompt chips shown until the chat starts. Clicking one sends it.                                                                                     |
@@ -160,6 +193,7 @@ holds `{ type, data, timestamp }`) and calls `onHostMessage` for each of these:
 | `registerHostAction(action)`    | Add a page action after mounting.               |
 | `unregisterHostAction(name)`    | Remove one.                                     |
 | `getAvailableHostActions()`     | Names of the registered page actions.           |
+| `pointAt(target, { label })`    | Move the agent cursor to an element (or the first match of a selector) and pulse it. Resolves when it arrives, or at once if nothing matches. |
 | `unmount()`                     | Remove the widget from the page.                |
 
 ## Chat history
