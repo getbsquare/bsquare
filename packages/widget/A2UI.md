@@ -11,6 +11,11 @@ Backend tools can render interactive UI in the chat using
 - **Widget → agent:** when a Button with an `event` action is clicked, the widget sends a user
   turn `A2UI action: {"version":"v0.9.1","action":{name, surfaceId, sourceComponentId, timestamp, context}}`
   (plus `dataModel` if the surface set `sendDataModel`). The chat shows a short label instead.
+- **Clicks that match a host action** (same name as a registered `hostActions` entry, e.g.
+  `add_to_cart`) run on the page immediately, without an agent round-trip. The click is recorded
+  with `"performed": {"result": ...}` and reaches the agent with the user's next message. If the
+  handler throws, the click goes to the agent instead. Pass `uiActions: 'agent'` to `mountAgent`
+  to always route clicks through the agent.
 - Surfaces are stored in the chat session and are never sent back to the agent as history.
 
 ## Backend (getbsquare)

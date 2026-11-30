@@ -69,13 +69,14 @@ interface ChatInterfaceProps {
   toolDisplay?: 'minimal' | 'detailed';
   toolLabel?: string | ((toolName: string) => string);
   suggestions?: string[];
+  uiActions?: 'direct' | 'agent';
 }
 
-const ChatInterface: React.FC<ChatInterfaceProps> = ({ apiUrl, sessionId, theme = 'dark', primaryColor, apiToken, tenantId, onWidgetEvent, hostActions, onExecuteHostAction, showNewConversationButton = true, agentName = 'Assistant', welcomeMessage, toolDisplay = 'minimal', toolLabel, suggestions }) => {
+const ChatInterface: React.FC<ChatInterfaceProps> = ({ apiUrl, sessionId, theme = 'dark', primaryColor, apiToken, tenantId, onWidgetEvent, hostActions, onExecuteHostAction, showNewConversationButton = true, agentName = 'Assistant', welcomeMessage, toolDisplay = 'minimal', toolLabel, suggestions, uiActions = 'direct' }) => {
   const [isMinimized, setIsMinimized] = useState(false);
   const [input, setInput] = useState('');
   const [showNewConversationConfirm, setShowNewConversationConfirm] = useState(false);
-  const { messages, sendMessage, sendA2UIAction, updateSurfaceData, isLoading, startNewSession } = useAGUI(apiUrl, apiToken, tenantId, hostActions, onExecuteHostAction);
+  const { messages, sendMessage, sendA2UIAction, updateSurfaceData, isLoading, startNewSession } = useAGUI(apiUrl, apiToken, tenantId, hostActions, onExecuteHostAction, { uiActions });
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [showChartModal, setShowChartModal] = useState(false);

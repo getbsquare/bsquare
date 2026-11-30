@@ -8,7 +8,9 @@ renders them as an interactive surface in the chat.
 When a user clicks a Button with an ``event`` action, the widget sends the
 agent a user message starting with ``A2UI action:`` followed by JSON
 (``{"version", "action": {name, surfaceId, sourceComponentId, timestamp,
-context}}``). Add :data:`A2UI_SYSTEM_PROMPT` to your agent's instructions so
+context}}``). If the action name matches a registered host action, the widget
+runs it on the page immediately and the message (with a ``performed`` result)
+reaches the agent with the user's next turn instead. Add :data:`A2UI_SYSTEM_PROMPT` to your agent's instructions so
 it knows to act on those, or parse them with :func:`parse_action`.
 
 Spec: https://a2ui.org/specification/v0.9.1-a2ui/
@@ -29,7 +31,9 @@ A2UI_SYSTEM_PROMPT = (
     f"Some tools render interactive UI (cards, buttons) in the chat. A user message that "
     f"starts with '{A2UI_ACTION_PREFIX}' is a click on that UI, not typed text: its JSON "
     f"'action.name' says what the user wants and 'action.context' holds the arguments. "
-    f"Carry it out with the matching tool, then confirm in one short line."
+    f"Carry it out with the matching tool, then confirm in one short line. If the JSON has "
+    f"'performed', the page already did it (its result is included): never repeat that action, "
+    f"just take it into account."
 )
 
 Component = dict

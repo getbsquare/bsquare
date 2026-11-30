@@ -324,3 +324,72 @@ describe('useAGUI run failures', () => {
     expect(errors(result.current.messages)).toHaveLength(0);
   });
 });
+
+// --- A2UI actions that match a host action ----------------------------------
+
+describe('useAGUI direct UI actions', () => {
+  const ACTIONS = [{ name: 'add_to_cart' }];
+  const click = { name: 'add_to_cart', surfaceId: 'p1', sourceComponentId: 'b', timestamp: 't', context: { product: 'Tent', quantity: 1 } };
+
+  it('runs a matching host action on the page without calling the agent', async () => {
+    const onExecute = vi.fn().mockResolvedValue({ success: true, cart_count: 1 });
+    const fetchMock = installFetch([{ type: 'RUN_FINISHED' }]);
+    const { result } = renderHook(() => useAGUI('http://x', undefined, undefined, ACTIONS, onExecute));
+
+    await act(async () => {
+      await result.current.sendA2UIAction(click, 'Add to cart · Tent');
+    });
+
+    expect(onExecute).toHaveBeenCalledWith('add_to_cart', { product: 'Tent', quantity: 1 });
+    expect(fetchMock).not.toHaveBeenCalled();
+    const [userMsg, card] = result.current.messages as any[];
+    expect(userMsg).toMatchObject({ role: 'user', display: 'Add to cart · Tent' });
+    expect(JSON.parse(userMsg.content.replace(/^A2UI action:/, '')).performed).toEqual({ result: { success: true, cart_count: 1 } });
+    expect(card).toMatchObject({ role: 'tool', toolName: 'add_to_cart', localOnly: true });
+
+    // The agent learns about the click with the next turn; the local card is not sent.
+    await act(async () => {
+      await result.current.sendMessage('thanks');
+    });
+    const sent = JSON.parse(fetchMock.mock.calls[0][1].body).messages;
+    expect(sent.map((m: any) => m.role)).toEqual(['user', 'user']);
+    expect(sent[0].content).toContain('"performed"');
+  });
+
+  it('falls back to the agent when the host action throws', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const onExecute = vi.fn().mockRejectedValue(new Error('No such product'));
+    const fetchMock = installFetch([{ type: 'RUN_FINISHED' }]);
+    const { result } = renderHook(() => useAGUI('http://x', undefined, undefined, ACTIONS, onExecute));
+    await act(async () => {
+      await result.current.sendA2UIAction(click, 'Add to cart · Tent');
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const last = JSON.parse(fetchMock.mock.calls[0][1].body).messages.at(-1).content;
+    expect(last).toContain('"add_to_cart"');
+    expect(last).not.toContain('"performed"');
+    warn.mockRestore();
+  });
+
+  it("sends matching actions to the agent when uiActions is 'agent'", async () => {
+    const onExecute = vi.fn();
+    const fetchMock = installFetch([{ type: 'RUN_FINISHED' }]);
+    const { result } = renderHook(() => useAGUI('http://x', undefined, undefined, ACTIONS, onExecute, { uiActions: 'agent' }));
+    await act(async () => {
+      await result.current.sendA2UIAction(click, 'Add to cart · Tent');
+    });
+    expect(onExecute).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends actions with no matching host action to the agent', async () => {
+    const onExecute = vi.fn();
+    const fetchMock = installFetch([{ type: 'RUN_FINISHED' }]);
+    const { result } = renderHook(() => useAGUI('http://x', undefined, undefined, ACTIONS, onExecute));
+    await act(async () => {
+      await result.current.sendA2UIAction({ ...click, name: 'compare_products' }, 'Compare');
+    });
+    expect(onExecute).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});

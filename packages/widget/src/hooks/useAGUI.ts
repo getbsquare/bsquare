@@ -20,6 +20,8 @@ export interface Message {
   display?: string;
   /** Widget-generated failure notice; shown in the chat, never sent to the agent. */
   error?: boolean;
+  /** Recorded locally (e.g. a directly-run UI action's result card); never sent to the agent. */
+  localOnly?: boolean;
   uiBlock?:
     | { type: 'chart'; spec: any }
     | { type: 'a2ui'; surface: SurfaceState };
@@ -70,7 +72,13 @@ interface RunAgentInput {
   forwardedProps: any;
 }
 
-export const useAGUI = (apiUrl: string, apiToken?: string, tenantId?: string, hostActions?: any[], onExecuteHostAction?: (actionName: string, params: any) => Promise<any>) => {
+export interface UseAGUIOptions {
+  /** See `uiActions` in mountAgent's config. Default 'direct'. */
+  uiActions?: 'direct' | 'agent';
+}
+
+export const useAGUI = (apiUrl: string, apiToken?: string, tenantId?: string, hostActions?: any[], onExecuteHostAction?: (actionName: string, params: any) => Promise<any>, options?: UseAGUIOptions) => {
+  const uiActions = options?.uiActions ?? 'direct';
   const sessionManager = getSessionManager(tenantId);
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -120,7 +128,7 @@ export const useAGUI = (apiUrl: string, apiToken?: string, tenantId?: string, ho
 
     try {
       // A2UI surfaces are client-side UI state, not conversation turns.
-      const aguiMessages = [...messages, userMessage].filter(msg => !isA2UIMessage(msg) && !msg.error).map(msg => {
+      const aguiMessages = [...messages, userMessage].filter(msg => !isA2UIMessage(msg) && !msg.error && !msg.localOnly).map(msg => {
         const aguiMsg: any = {
           role: msg.role as 'user' | 'assistant' | 'tool',
           content: msg.content,
@@ -535,13 +543,32 @@ export const useAGUI = (apiUrl: string, apiToken?: string, tenantId?: string, ho
     }
   }, [apiUrl, apiToken, tenantId, messages]);
 
-  // A surface button fired an event action: hand it to the agent as a user turn.
-  const sendA2UIAction = useCallback((action: A2UIAction, label?: string) => {
+  // A surface button fired an event action.
+  // - Matches a host action (and uiActions is 'direct'): run it on the page now and record the
+  //   click + result; the agent sees them with the user's next turn instead of a round-trip.
+  // - Otherwise (or if the host action throws): hand it to the agent as a user turn.
+  const sendA2UIAction = useCallback(async (action: A2UIAction, label?: string) => {
     const surfaceMsg = messages.find(m => isA2UIMessage(m) && (m.uiBlock as any).surface.surfaceId === action.surfaceId);
     const surface = surfaceMsg ? (surfaceMsg.uiBlock as any).surface as SurfaceState : undefined;
-    const content = formatActionMessage(action, surface?.sendDataModel ? surface.dataModel : undefined);
-    return sendMessage(content, { display: label || action.name });
-  }, [sendMessage, messages]);
+    const dataModel = surface?.sendDataModel ? surface.dataModel : undefined;
+    const display = label || action.name;
+
+    if (uiActions === 'direct' && onExecuteHostAction && hostActions?.some(a => a.name === action.name)) {
+      try {
+        const result = await onExecuteHostAction(action.name, action.context);
+        const summary = result && typeof result === 'object' ? (result.message || JSON.stringify(result)) : String(result ?? 'done');
+        setMessages(prev => [
+          ...prev,
+          { role: 'user', content: formatActionMessage(action, dataModel, { result: result ?? null }), message_id: uuidv4(), display },
+          { role: 'tool', content: summary, message_id: uuidv4(), toolName: action.name, localOnly: true },
+        ]);
+        return;
+      } catch (error) {
+        console.warn(`[a2ui] host action ${action.name} failed, asking the agent instead:`, error);
+      }
+    }
+    return sendMessage(formatActionMessage(action, dataModel), { display });
+  }, [sendMessage, messages, uiActions, hostActions, onExecuteHostAction]);
 
   // Two-way binding: input components write to their surface's data model locally.
   const updateSurfaceData = useCallback((surfaceId: string, path: string, value: any) => {
