@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { AgentCursor, CURSOR_ROOT_ID, GLIDE_MS, CURSOR_LINGER_MS, RING_MS, POINT_TIMEOUT_MS } from './cursor';
+import { AgentCursor, CURSOR_ROOT_ID, GLIDE_MS, QUICK_GLIDE_MS, CURSOR_LINGER_MS, RING_MS, POINT_TIMEOUT_MS } from './cursor';
 
 // jsdom has no layout: every rect is zero unless a test sets one.
 function setRect(el: Element, r: { left: number; top: number; width: number; height: number }) {
@@ -399,10 +399,16 @@ describe('AgentCursor.destroy', () => {
     remove.mockRestore();
   });
 
-  it('can be used again after destroy', async () => {
+  it('is inert after destroy: pulse and pointAt never recreate the overlay (R8)', async () => {
+    const add_ = vi.spyOn(window, 'addEventListener');
     cursor.destroy();
     cursor.pulse(add('<p>x</p>'));
-    expect(overlay()).not.toBeNull();
+    const state = track(cursor.pointAt(add('<button>Go</button>')));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.done).toBe(true);
+    expect(overlay()).toBeNull();
+    expect(add_.mock.calls.filter(([t]) => t === 'scroll' || t === 'resize')).toHaveLength(0);
+    add_.mockRestore();
   });
 });
 
@@ -425,5 +431,32 @@ describe('AgentCursor default origin', () => {
     expect(shadow()).toBeNull();
     cursor.pulse(add('<p>x</p>'));
     expect(shadow()!.querySelector('style')!.textContent).toContain('.label:empty');
+  });
+});
+
+describe('R9: consecutive actions glide faster', () => {
+  it('glides for 200 ms when the cursor is still visible from the previous pointAt', async () => {
+    expect(QUICK_GLIDE_MS).toBe(200);
+    const a = add('<button>A</button>');
+    const b = add('<button>B</button>');
+    let p = cursor.pointAt(a);
+    await vi.advanceTimersByTimeAsync(GLIDE_MS);
+    await p;
+    const second = track(cursor.pointAt(b));
+    expect(cursorEl()!.classList.contains('quick')).toBe(true);
+    await vi.advanceTimersByTimeAsync(QUICK_GLIDE_MS - 1);
+    expect(second.done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(second.done).toBe(true);
+    expect(shadow()!.querySelector('style')!.textContent).toContain(`.cursor.quick`);
+
+    // After it has faded, a glide is full length again.
+    await vi.advanceTimersByTimeAsync(CURSOR_LINGER_MS);
+    const third = track(cursor.pointAt(a));
+    expect(cursorEl()!.classList.contains('quick')).toBe(false);
+    await vi.advanceTimersByTimeAsync(QUICK_GLIDE_MS);
+    expect(third.done).toBe(false);
+    await vi.advanceTimersByTimeAsync(GLIDE_MS - QUICK_GLIDE_MS);
+    expect(third.done).toBe(true);
   });
 });

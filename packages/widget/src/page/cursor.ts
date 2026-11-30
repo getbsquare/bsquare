@@ -22,6 +22,9 @@ export interface AgentCursorOptions {
 export const CURSOR_ROOT_ID = 'bsquare-cursor-root';
 /** Length of the glide to the element. */
 export const GLIDE_MS = 450;
+/** Glide length when the cursor is still on screen from the previous action, so a batch of
+ *  actions (run one after another while their backend timeouts all started together) stays quick. */
+export const QUICK_GLIDE_MS = 200;
 /** The cursor fades out this long after it arrives. */
 export const CURSOR_LINGER_MS = 1400;
 /** Default lifetime of the ring. */
@@ -68,6 +71,11 @@ const CURSOR_CSS = `
     opacity 180ms ease-out;
 }
 .cursor[data-state='visible'] { opacity: 1; }
+.cursor.quick {
+  transition:
+    transform ${QUICK_GLIDE_MS}ms cubic-bezier(0.3, 0.1, 0.2, 1),
+    opacity 180ms ease-out;
+}
 .cursor.instant { transition: none; }
 .cursor.settle { transition: transform ${SETTLE_MS}ms ease-out, opacity 180ms ease-out; }
 .cursor.parked { transition: opacity 180ms ease-out; }
@@ -226,6 +234,8 @@ export class AgentCursor {
   private cursorTarget: Element | null = null;
   private pending: (() => void) | null = null;
   private listening = false;
+  /** Set by destroy(); from then on every call is a no-op, so nothing is recreated late. */
+  private destroyed = false;
 
   private glideTimer: Timer | undefined;
   private settleTimer: Timer | undefined;
@@ -255,7 +265,7 @@ export class AgentCursor {
       };
 
       try {
-        if (!el || !el.isConnected) {
+        if (this.destroyed || !el || !el.isConnected) {
           finish();
           return;
         }
@@ -273,19 +283,23 @@ export class AgentCursor {
         }
 
         this.labelEl!.textContent = opts.label ?? this.opts.label;
-        const from = this.visible && this.pos ? this.pos : this.originPoint();
+        const quick = this.visible && !!this.pos;
+        const from = quick ? this.pos! : this.originPoint();
         // A smooth scroll with block: 'center' brings the element to the middle of the
         // viewport; head there instead of to where it was before the scroll began.
         const to = scrolled ? this.predictedPoint(el) : centerOf(el.getBoundingClientRect());
-        this.glide(from, to, el);
+        this.glide(from, to, el, quick);
 
-        this.glideTimer = setTimeout(() => {
-          try {
-            this.arrive(el);
-          } finally {
-            finish();
-          }
-        }, GLIDE_MS);
+        this.glideTimer = setTimeout(
+          () => {
+            try {
+              this.arrive(el);
+            } finally {
+              finish();
+            }
+          },
+          quick ? QUICK_GLIDE_MS : GLIDE_MS,
+        );
       } catch {
         finish();
       }
@@ -295,7 +309,7 @@ export class AgentCursor {
   /** Ring only, no cursor (used for the user's own clicks and by highlight_element). */
   pulse(el: Element, durationMs: number = RING_MS): void {
     try {
-      if (!el || !el.isConnected) return;
+      if (this.destroyed || !el || !el.isConnected) return;
       this.ensureOverlay();
       this.showRing(el, durationMs);
     } catch {
@@ -303,7 +317,9 @@ export class AgentCursor {
     }
   }
 
+  /** Remove the overlay for good. Later pointAt/pulse calls do nothing. */
   destroy(): void {
+    this.destroyed = true;
     this.settlePending();
     [this.glideTimer, this.settleTimer, this.hideTimer, this.ringFadeTimer, this.ringTimer].forEach((t) => clearTimeout(t));
     this.ring = null;
@@ -366,12 +382,13 @@ export class AgentCursor {
     this.cursorEl!.style.transform = `translate3d(${p.x}px, ${p.y}px, 0px)`;
   }
 
-  private glide(from: Point, to: Point, el: Element): void {
+  private glide(from: Point, to: Point, el: Element, quick: boolean): void {
     const c = this.cursorEl!;
     clearTimeout(this.glideTimer);
     clearTimeout(this.settleTimer);
     clearTimeout(this.hideTimer);
     c.classList.remove('parked', 'settle', 'tap');
+    c.classList.toggle('quick', quick);
     c.dataset.start = `${from.x},${from.y}`;
     if (!this.visible) {
       // Jump to the start with transitions off, then flush styles so the glide animates.
@@ -393,6 +410,7 @@ export class AgentCursor {
     this.gliding = false;
     const c = this.cursorEl;
     if (!c) return;
+    c.classList.remove('quick');
     if (el.isConnected) {
       // Correct for any difference between the predicted and the real position.
       const real = centerOf(el.getBoundingClientRect());
