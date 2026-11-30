@@ -3,7 +3,17 @@
  * Registered as ordinary host actions when `pageActions` is set.
  */
 import type { HostAction } from '../inject-entry';
-import { buildOutline, describeElement, isEditableHost, readText, resolveTarget } from './outline';
+import {
+  agentOptions,
+  buildOutline,
+  describeElement,
+  inPrivateScope,
+  isEditableHost,
+  isPrivate,
+  optionLabel,
+  readText,
+  resolveTarget,
+} from './outline';
 
 export const PAGE_ACTION_NAMES = [
   'read_page',
@@ -223,7 +233,8 @@ export function createPageActions(config: PageActionsConfig, deps: PageActionDep
         const hasTarget = typeof params?.target === 'string' && params.target.trim();
         if (hasTarget) {
           const el = resolveOrThrow(params, root);
-          return { target: describeElement(el, root), text: readText(el, 2000, root) };
+          const text = inPrivateScope(el) ? '(private)' : readText(el, 2000, root);
+          return { target: describeElement(el, root), text };
         }
         const outline = buildOutline({ root });
         return {
@@ -275,6 +286,9 @@ export function createPageActions(config: PageActionsConfig, deps: PageActionDep
         const tag = el.tagName;
         const isControl = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
         if (!editable && !isControl) throw new Error(`"${label}" is not a field and can't be filled`);
+        // A private field's value never goes back to the model, not even the one just set.
+        const priv = isPrivate(el);
+        const report = (v: string) => (priv ? '(private)' : v);
 
         if (editable) {
           if (isDisabled(el)) throw new Error(`"${label}" is disabled`);
@@ -282,7 +296,7 @@ export function createPageActions(config: PageActionsConfig, deps: PageActionDep
           el.dispatchEvent(new Event('input', { bubbles: true }));
           const now = el.textContent ?? '';
           if (!accepted(el, 'contenteditable', String(value), now)) throw rejected(label, value);
-          return { filled: label, value: now };
+          return { filled: label, value: report(now) };
         }
 
         const control = el as HTMLInputElement;
@@ -306,32 +320,34 @@ export function createPageActions(config: PageActionsConfig, deps: PageActionDep
             }
           }
           if (control.checked !== want) throw rejected(label, value);
-          return { filled: label, value: String(control.checked) };
+          return { filled: label, value: report(String(control.checked)) };
         }
 
         if (tag === 'SELECT') {
           const sel = el as unknown as HTMLSelectElement;
-          const wanted = String(value).trim().toLowerCase();
-          const options = Array.from(sel.options).filter(optionUsable);
+          // Whitespace collapsed on both sides, exactly as the outline shows labels.
+          const norm = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
+          const wanted = norm(String(value));
+          const options = agentOptions(sel).filter(optionUsable);
           const match =
-            options.find((o) => o.value.toLowerCase() === wanted) ||
-            options.find((o) => (o.label || o.textContent || '').trim().toLowerCase() === wanted);
+            options.find((o) => norm(o.value) === wanted) || options.find((o) => norm(optionLabel(o)) === wanted);
           if (!match) {
-            const list = options.map((o) => (o.label || o.textContent || '').trim()).join(', ');
-            throw new Error(`No option "${value}" in "${label}". Options: ${list}`);
+            if (priv) throw new Error(`No such option in "${label}".`);
+            throw new Error(`No option "${value}" in "${label}". Options: ${options.map(optionLabel).join(', ')}`);
           }
           nativeSet(el, match.value);
           fireInputAndChange(el);
-          const now = nativeGet(el);
-          if (now !== match.value) throw rejected(label, value);
-          return { filled: label, value: now };
+          if (nativeGet(el) !== match.value) throw rejected(label, value);
+          // The selected option's visible label (what the outline shows), never its value attribute.
+          const chosen = sel.selectedOptions[0];
+          return { filled: label, value: report(chosen ? optionLabel(chosen) : '') };
         }
 
         nativeSet(el, String(value));
         fireInputAndChange(el);
         const now = nativeGet(el);
         if (!accepted(el, type, String(value), now)) throw rejected(label, value, formatHint(el, type));
-        return { filled: label, value: now };
+        return { filled: label, value: report(now) };
       },
     },
     click_element: {
