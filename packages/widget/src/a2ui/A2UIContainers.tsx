@@ -22,11 +22,12 @@ const isRadio = (el: Element): el is HTMLInputElement => el instanceof HTMLInput
 
 /**
  * The elements Tab stops on inside `container`, in document order: enabled, not `tabindex="-1"`,
- * not inside `[hidden]`, and one stop per named radio group (its checked radio, else its first).
+ * not at or under `[hidden]` or `[inert]` (e.g. a non-Button Modal trigger's content), and one
+ * stop per named radio group (its checked radio, else its first).
  */
 export function tabbablesIn(container: Element): HTMLElement[] {
   const all = Array.from(container.querySelectorAll<HTMLElement>(FOCUS_CANDIDATES)).filter(el =>
-    !(el as HTMLButtonElement).disabled && el.tabIndex >= 0 && !el.closest('[hidden]')
+    !(el as HTMLButtonElement).disabled && el.tabIndex >= 0 && !el.closest('[hidden], [inert]')
     && !(el instanceof HTMLInputElement && el.type === 'hidden'));
   const groupStop = new Map<string, HTMLInputElement>();
   for (const el of all) {
