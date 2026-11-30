@@ -3,8 +3,9 @@
 Five host actions the widget runs against the Northwind store page:
 navigate_to_page, highlight_products, add_to_cart, get_cart, show_notification.
 
-Plus one A2UI tool, show_products, that renders interactive product cards in the
-chat; their buttons come back as "A2UI action:" messages the agent acts on.
+Plus one A2UI tool, show_products, that renders a carousel of product cards (ratings,
+quantity steppers) in the chat. Card buttons named like a host action run on the page
+directly; others would come back to the agent as "A2UI action:" messages.
 """
 
 import os
@@ -27,12 +28,12 @@ class StoreDeps:
 
 
 PRODUCTS = [
-    {"name": "Trail Jacket", "category": "outerwear", "price": 189},
-    {"name": "Summit 45 Pack", "category": "packs", "price": 230},
-    {"name": "Carbon Trekking Poles", "category": "camp", "price": 120},
-    {"name": "Ridgeline 2 Tent", "category": "camp", "price": 349},
-    {"name": "Trail Stove", "category": "camp", "price": 69},
-    {"name": "Merino Wool Socks", "category": "accessories", "price": 24},
+    {"name": "Trail Jacket", "category": "outerwear", "price": 189, "rating": 4.6, "reviews": 214},
+    {"name": "Summit 45 Pack", "category": "packs", "price": 230, "rating": 4.8, "reviews": 96},
+    {"name": "Carbon Trekking Poles", "category": "camp", "price": 120, "rating": 4.4, "reviews": 61},
+    {"name": "Ridgeline 2 Tent", "category": "camp", "price": 349, "rating": 4.7, "reviews": 128},
+    {"name": "Trail Stove", "category": "camp", "price": 69, "rating": 4.3, "reviews": 177},
+    {"name": "Merino Wool Socks", "category": "accessories", "price": 24, "rating": 4.9, "reviews": 342},
 ]
 
 CATALOG = (
@@ -78,9 +79,9 @@ agent = Agent(
         "- show_notification(message, level): a toast on the page. Only use it when the user "
         "asks for one or something failed — never to confirm an action the page already shows "
         "(adding to the cart, navigating, highlighting).\n"
-        "- show_products(category, products): render product cards (name, category, price, Show "
-        "and Add to cart buttons) in the chat. Use it when the user wants to browse, compare or "
-        "get recommendations.\n"
+        "- show_products(category, products): render product cards (name, "
+        "price, rating, quantity, Show and Add to cart buttons) in the chat. Use it when the user "
+        "wants to browse, compare or get recommendations.\n"
         "How to reply:\n"
         "- Call the tools first, then write ONE reply at the end; don't narrate between tool calls.\n"
         "- After show_products, the cards already list every name and price: do NOT list them "
@@ -136,25 +137,36 @@ async def get_cart(ctx: RunContext[StoreDeps]) -> str:
     return "Read the cart"
 
 
-# One card per product, rendered from the data model via a List template.
+# A swipeable carousel with one card per product, rendered from the data model via a
+# List template. Paths without a leading "/" (name, qty, ...) read the current product,
+# so each card keeps its own quantity in /products/<i>/qty.
 PRODUCT_CARDS = [
-    a2ui.column("root", a2ui.template("/products", "card")),
+    a2ui.list_("root", a2ui.template("/products", "card"), direction="horizontal"),
     a2ui.card("card", "card_body"),
-    a2ui.row("card_body", ["card_info", "card_actions"], justify="spaceBetween", align="center"),
+    a2ui.column("card_body", ["card_head", "card_stars", "card_buy"]),
+    a2ui.row("card_head", ["card_info", "card_show"], justify="spaceBetween", align="start"),
     a2ui.column("card_info", ["card_name", "card_meta"]),
     a2ui.text("card_name", a2ui.bind("name"), variant="h5"),
     a2ui.text("card_meta", a2ui.fmt("${category} · ${price}"), variant="caption"),
-    a2ui.row("card_actions", ["card_show", "card_add"], align="center"),
     a2ui.button("card_show", "card_show_label", "highlight_products", context={"product": a2ui.bind("name")}, variant="borderless"),
     a2ui.text("card_show_label", "Show"),
-    a2ui.button("card_add", "card_add_label", "add_to_cart", context={"product": a2ui.bind("name"), "quantity": 1}, variant="primary"),
+    a2ui.rating("card_stars", a2ui.bind("rating"), count=a2ui.bind("reviews")),
+    a2ui.row("card_buy", ["card_qty", "card_add"], justify="spaceBetween", align="center"),
+    a2ui.stepper("card_qty", "qty", min=1, max=9),
+    a2ui.button(
+        "card_add",
+        "card_add_label",
+        "add_to_cart",
+        context={"product": a2ui.bind("name"), "quantity": a2ui.bind("qty")},
+        variant="primary",
+    ),
     a2ui.text("card_add_label", "Add to cart"),
 ]
 
 
 @agent.tool_plain
 def show_products(category: str = "", products: list[str] | None = None):
-    """Render product cards (name, price, Show / Add to cart buttons) in the chat.
+    """Render product cards (name, price, rating, quantity, Show / Add to cart) in the chat.
 
     Pass `products` (exact names) to show specific items, or `category`
     (outerwear/packs/camp/accessories) for a group; neither shows everything.
@@ -162,13 +174,15 @@ def show_products(category: str = "", products: list[str] | None = None):
     wanted = {p.lower() for p in products or []}
     items = [
         p for p in PRODUCTS
-        if (not wanted or p["name"].lower() in wanted) and (not category or category == "all" or p["category"] == category)
+        if (not wanted or p["name"].lower() in wanted)
+        and (not category or category == "all" or p["category"] == category)
     ]
     if not items:
         return "No matching products."
-    data = {"products": [{**p, "price": f"${p['price']}"} for p in items]}
+    data = {"products": [{**p, "price": f"${p['price']}", "qty": 1} for p in items]}
     names = ", ".join(p["name"] for p in items)
-    return a2ui.render_surface(f"Showed {len(items)} product cards: {names}", PRODUCT_CARDS, data)
+    cards = "product card" if len(items) == 1 else "product cards"
+    return a2ui.render_surface(f"Showed {len(items)} {cards}: {names}", PRODUCT_CARDS, data)
 
 
 app = FastAPI(title="BSquare store demo")
