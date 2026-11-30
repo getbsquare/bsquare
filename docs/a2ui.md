@@ -182,8 +182,11 @@ def show_products(category: str = ""):
 `stepper("qty", "qty")` uses a relative path, so each card keeps its own
 quantity in its own item (`/products/0/qty`, `/products/1/qty`, ...). The
 button's `bind("qty")` is resolved on click, so `add_to_cart` gets the current
-value, for example `{"product": "Trail Stove", "quantity": 2}`. Give each item
-a starting `qty`; without one the stepper shows `min` but the button sends nothing.
+value, for example `{"product": "Trail Stove", "quantity": 2}`.
+
+The stepper sends what it shows. If an item has no `qty`, or one that isn't a
+number or is outside `min`..`max`, the stepper writes the number it shows
+(`min`, or the nearest bound) into the data model when it appears.
 
 **Not implemented yet:** Video, AudioPlayer, input validation (`checks`),
 themes, custom catalogs and ChoicePicker `filterable` (accepted and ignored).
