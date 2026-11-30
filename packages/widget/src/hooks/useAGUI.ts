@@ -495,6 +495,28 @@ export const useAGUI = (apiUrl: string, apiToken?: string, tenantId?: string, ho
                       
                     } catch (error) {
                       console.error(`Host action ${toolData.name} failed:`, error);
+                      const errorText = error instanceof Error ? error.message : String(error);
+                      // Tell the backend now, so the waiting tool fails fast with the real
+                      // error instead of timing out.
+                      try {
+                        await fetch(`${apiUrl}/host-action-result`, {
+                          method: 'POST',
+                          headers: {
+                            'Content-Type': 'application/json',
+                            ...(apiToken ? { 'Authorization': `Bearer ${apiToken}` } : {}),
+                            ...(tenantId ? { 'X-Tenant-ID': tenantId } : {})
+                          },
+                          body: JSON.stringify({
+                            toolCallId: eventData.toolCallId,
+                            toolName: toolData.name,
+                            result: null,
+                            success: false,
+                            error: errorText
+                          })
+                        });
+                      } catch (postError) {
+                        console.error('Failed to report host action error to backend:', postError);
+                      }
                       // Add error message for UI display
                       setMessages(prev => [...prev, {
                         role: 'tool',
