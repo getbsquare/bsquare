@@ -92,12 +92,6 @@ function isDisabled(el: Element): boolean {
   return !!(el as HTMLButtonElement).disabled;
 }
 
-function optionUsable(o: HTMLOptionElement): boolean {
-  if (o.disabled) return false;
-  const group = o.parentElement;
-  return !(group instanceof HTMLOptGroupElement && group.disabled);
-}
-
 const NOT_FILLABLE_INPUTS = new Set(['submit', 'button', 'reset', 'image']);
 
 function formatHint(el: Element, type: string): string {
@@ -328,7 +322,7 @@ export function createPageActions(config: PageActionsConfig, deps: PageActionDep
           // Whitespace collapsed on both sides, exactly as the outline shows labels.
           const norm = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
           const wanted = norm(String(value));
-          const options = agentOptions(sel).filter(optionUsable);
+          const options = agentOptions(sel);
           const match =
             options.find((o) => norm(o.value) === wanted) || options.find((o) => norm(optionLabel(o)) === wanted);
           if (!match) {

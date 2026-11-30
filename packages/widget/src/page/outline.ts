@@ -133,12 +133,7 @@ function skipped(el: Element, purpose: 'element' | 'text'): boolean {
   if (purpose === 'text') {
     if (FORM_TEXT_TAGS.has(el.tagName) || isEditableHost(el) || el.hasAttribute('data-bsquare-private')) return true;
   }
-  try {
-    const style = getComputedStyle(el);
-    return style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse';
-  } catch {
-    return false;
-  }
+  return styleHides(el);
 }
 
 function blockedByAncestry(el: Element, cache?: Map<Element, boolean>): boolean {
@@ -263,18 +258,34 @@ export function optionLabel(o: HTMLOptionElement): string {
   return collapse(o.label || o.textContent);
 }
 
+function styleHides(el: Element): boolean {
+  try {
+    const style = getComputedStyle(el);
+    return style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse';
+  } catch {
+    return false;
+  }
+}
+
 /**
- * The options the agent may see and choose: not hidden, not ignored, and (in a public select)
- * not private. Disabled options are listed; fill_field refuses them separately.
+ * Whether an option of `sel` is available to the agent: the one rule for both listing it and
+ * choosing it. Not disabled, hidden, ignored, inert or aria-hidden (itself or its optgroup),
+ * not styled display:none / visibility:hidden (itself or its optgroup), and, in a public
+ * select, not private.
  */
+export function optionAvailable(o: HTMLOptionElement, sel: HTMLSelectElement): boolean {
+  if (o.disabled || o.hidden || o.hasAttribute('hidden')) return false;
+  const group = o.parentElement instanceof HTMLOptGroupElement ? o.parentElement : null;
+  if (group && (group.disabled || group.hidden || group.hasAttribute('hidden'))) return false;
+  if (o.closest('[data-bsquare-ignore], [inert], [aria-hidden="true"]')) return false;
+  if (!inPrivateScope(sel) && inPrivateScope(o)) return false;
+  if (styleHides(o) || (group && styleHides(group))) return false;
+  return true;
+}
+
+/** The options the agent may see and choose, in document order. */
 export function agentOptions(sel: HTMLSelectElement): HTMLOptionElement[] {
-  const selectPrivate = inPrivateScope(sel);
-  return Array.from(sel.options).filter((o) => {
-    if (o.hidden || o.hasAttribute('hidden')) return false;
-    if (o.closest('[data-bsquare-ignore]')) return false;
-    if (!selectPrivate && o.closest('[data-bsquare-private]')) return false;
-    return true;
-  });
+  return Array.from(sel.options).filter((o) => optionAvailable(o, sel));
 }
 
 function fieldValue(el: Element): string {
