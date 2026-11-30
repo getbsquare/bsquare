@@ -1,6 +1,10 @@
 /**
  * Reads the host page into a small, stable outline the agent can work from.
  * Pure DOM: no layout is used, and nothing is written to the page.
+ *
+ * Everything the agent sees (the outline, labels, and text read with read_page) goes
+ * through one predicate, `skipped`, so the rules for ignored, hidden and private
+ * content can't drift apart.
  */
 
 export interface OutlineItem {
@@ -28,7 +32,15 @@ const MAX_VALUE = 40;
 const MAX_OPTIONS = 12;
 
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT']);
+/** Elements whose text is form-control content, never page text. */
+const FORM_TEXT_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT', 'OPTION', 'OPTGROUP', 'DATALIST']);
 const BUTTON_INPUT_TYPES = new Set(['button', 'submit', 'reset']);
+const EDITABLE_VALUES = new Set(['', 'true', 'plaintext-only']);
+const PRIVATE_AUTOCOMPLETE = new Set(['one-time-code', 'current-password', 'new-password']);
+const BLOCK_TAGS = new Set([
+  'P', 'DIV', 'LI', 'UL', 'OL', 'TR', 'TD', 'TH', 'SECTION', 'ARTICLE', 'BR',
+  'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HEADER', 'FOOTER', 'MAIN', 'NAV', 'ASIDE', 'TABLE',
+]);
 const ITEM_SELECTOR =
   'h1,h2,h3,h4,h5,h6,a[href],button,input,select,textarea,[role="button"],[contenteditable],[data-bsquare]';
 
@@ -45,14 +57,48 @@ function refOf(el: Element): string {
   if (!ref) {
     ref = `e${++refCounter}`;
     refByElement.set(el, ref);
-    elementByRef.set(ref, WeakRefCtor ? new WeakRefCtor(el) : { deref: () => el });
   }
+  // Re-added if housekeeping dropped it while the element was detached.
+  if (!elementByRef.has(ref)) elementByRef.set(ref, WeakRefCtor ? new WeakRefCtor(el) : { deref: () => el });
   return ref;
 }
 
-// ---- visibility ---------------------------------------------------------
+/** Drop entries whose element is gone. Without WeakRef, detached elements count as gone
+ *  (their refs come back if they are listed again). */
+function pruneRefs(): void {
+  for (const [ref, holder] of elementByRef) {
+    const el = holder.deref();
+    if (!el || (!WeakRefCtor && !el.isConnected)) elementByRef.delete(ref);
+  }
+}
 
-function blockedLocally(el: Element): boolean {
+/** @internal For tests: how many refs the table holds. */
+export function refTableSize(): number {
+  return elementByRef.size;
+}
+
+// ---- the one skip rule ----------------------------------------------------
+
+function isField(el: Element): boolean {
+  const tag = el.tagName;
+  return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+}
+
+/** An editing host: contenteditable is "", "true" or "plaintext-only" (any case), and not a form control. */
+export function isEditableHost(el: Element): boolean {
+  if (isField(el)) return false;
+  const v = el.getAttribute('contenteditable');
+  return v !== null && EDITABLE_VALUES.has(v.trim().toLowerCase());
+}
+
+/**
+ * Whether `el`, with its whole subtree, is hidden from the agent.
+ * - 'element': listing and targeting. Skips ignored, hidden, inert, aria-hidden,
+ *   display:none, visibility:hidden, the widget, the cursor overlay, script/style/template/noscript.
+ * - 'text': reading text (labels, read_page with a target). Also skips form controls,
+ *   editable regions and anything marked data-bsquare-private.
+ */
+function skipped(el: Element, purpose: 'element' | 'text'): boolean {
   if (SKIP_TAGS.has(el.tagName)) return true;
   if (
     el.hasAttribute('data-bsquare-ignore') ||
@@ -69,8 +115,12 @@ function blockedLocally(el: Element): boolean {
   ) {
     return true;
   }
+  if (purpose === 'text') {
+    if (FORM_TEXT_TAGS.has(el.tagName) || isEditableHost(el) || el.hasAttribute('data-bsquare-private')) return true;
+  }
   try {
-    return getComputedStyle(el).display === 'none';
+    const style = getComputedStyle(el);
+    return style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse';
   } catch {
     return false;
   }
@@ -79,7 +129,7 @@ function blockedLocally(el: Element): boolean {
 function blockedByAncestry(el: Element, cache?: Map<Element, boolean>): boolean {
   const cached = cache?.get(el);
   if (cached !== undefined) return cached;
-  let result = blockedLocally(el);
+  let result = skipped(el, 'element');
   if (!result && el.parentElement) result = blockedByAncestry(el.parentElement, cache);
   cache?.set(el, result);
   return result;
@@ -88,20 +138,14 @@ function blockedByAncestry(el: Element, cache?: Map<Element, boolean>): boolean 
 function visibleCheck(el: Element, root: Element | undefined, cache?: Map<Element, boolean>): boolean {
   if (!el.isConnected) return false;
   if (root && !root.contains(el)) return false;
-  if (blockedByAncestry(el, cache)) return false;
-  try {
-    if (getComputedStyle(el).visibility === 'hidden') return false;
-  } catch {
-    /* ignore */
-  }
-  return true;
+  return !blockedByAncestry(el, cache);
 }
 
 export function isAgentVisible(el: Element, root?: Element): boolean {
   return visibleCheck(el, root);
 }
 
-// ---- labels and values --------------------------------------------------
+// ---- text ---------------------------------------------------------------
 
 function collapse(s: string | null | undefined): string {
   return (s ?? '').replace(/\s+/g, ' ').trim();
@@ -111,17 +155,28 @@ function truncate(s: string, max: number): string {
   return s.length > max ? s.slice(0, max - 1) + '…' : s;
 }
 
-function isField(el: Element): boolean {
-  const tag = el.tagName;
-  return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+/** Text a sighted visitor can read inside `el`, without form-control content or private parts.
+ *  `el` itself is not checked; callers decide whether it may be read at all. */
+function visibleText(el: Element, skipButtons = false): string {
+  const parts: string[] = [];
+  const walk = (node: Node) => {
+    if (node.nodeType === 3) {
+      parts.push(node.textContent || '');
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const child = node as Element;
+    if (child !== el && (skipped(child, 'text') || (skipButtons && child.tagName === 'BUTTON'))) return;
+    const block = BLOCK_TAGS.has(child.tagName);
+    if (block) parts.push(' ');
+    child.childNodes.forEach(walk);
+    if (block) parts.push(' ');
+  };
+  walk(el);
+  return collapse(parts.join(''));
 }
 
-/** A contenteditable element that is not a form control. */
-function isEditableHost(el: Element): boolean {
-  if (isField(el)) return false;
-  const v = el.getAttribute('contenteditable');
-  return v !== null && v !== 'false';
-}
+// ---- labels and values --------------------------------------------------
 
 function inputType(el: Element): string {
   if (isEditableHost(el)) return 'contenteditable';
@@ -130,58 +185,55 @@ function inputType(el: Element): string {
   return (el.getAttribute('type') || 'text').toLowerCase();
 }
 
-function labelElementText(label: Element): string {
-  const clone = label.cloneNode(true) as Element;
-  clone.querySelectorAll('input,select,textarea,button,script,style').forEach((n) => n.remove());
-  return collapse(clone.textContent);
-}
-
-function associatedLabel(el: Element): string {
+/** The text of the field's <label>s that the agent may see (not ignored, hidden or outside root). */
+function associatedLabel(el: Element, root?: Element): string {
+  const candidates = new Set<Element>();
   const own = (el as HTMLInputElement).labels;
-  if (own && own.length) {
-    const t = Array.from(own).map(labelElementText).filter(Boolean).join(' ');
-    if (t) return t;
-  }
+  if (own) Array.from(own).forEach((l) => candidates.add(l));
   const id = el.getAttribute('id');
   if (id) {
     for (const l of Array.from(document.getElementsByTagName('label'))) {
-      if (l.getAttribute('for') === id) {
-        const t = labelElementText(l);
-        if (t) return t;
-      }
+      if (l.getAttribute('for') === id) candidates.add(l);
     }
   }
   const wrap = el.closest('label');
-  return wrap ? labelElementText(wrap) : '';
+  if (wrap) candidates.add(wrap);
+  return Array.from(candidates)
+    .filter((l) => visibleCheck(l, root))
+    .map((l) => visibleText(l, true))
+    .filter(Boolean)
+    .join(' ');
 }
 
-function rawLabel(el: Element): string {
+function rawLabel(el: Element, root?: Element): string {
   const region = el.getAttribute('data-bsquare');
   if (region && collapse(region)) return collapse(region);
   const aria = collapse(el.getAttribute('aria-label'));
   if (aria) return aria;
-  if (isEditableHost(el)) return associatedLabel(el) || collapse(el.getAttribute('data-placeholder')) || '(unnamed contenteditable field)';
+  if (isEditableHost(el)) {
+    return associatedLabel(el, root) || collapse(el.getAttribute('data-placeholder')) || '(unnamed contenteditable field)';
+  }
   if (isField(el)) {
     const type = inputType(el);
     if (el.tagName === 'INPUT' && BUTTON_INPUT_TYPES.has(type)) {
       return collapse(el.getAttribute('value')) || (type === 'submit' ? 'Submit' : type === 'reset' ? 'Reset' : '');
     }
     return (
-      associatedLabel(el) ||
+      associatedLabel(el, root) ||
       collapse(el.getAttribute('placeholder')) ||
       collapse(el.getAttribute('name')) ||
       `(unnamed ${type} field)`
     );
   }
-  return collapse(el.textContent);
+  return visibleText(el);
 }
 
 function isPrivate(el: Element): boolean {
   if (el.closest('[data-bsquare-private]')) return true;
-  if (!isField(el)) return false;
+  if (!isField(el) && !isEditableHost(el)) return false;
   if (inputType(el) === 'password') return true;
-  const ac = (el.getAttribute('autocomplete') || '').toLowerCase();
-  return ac.startsWith('cc-') || ac === 'one-time-code';
+  const tokens = (el.getAttribute('autocomplete') || '').toLowerCase().split(/\s+/).filter(Boolean);
+  return tokens.some((t) => t.startsWith('cc-') || PRIVATE_AUTOCOMPLETE.has(t));
 }
 
 function fieldValue(el: Element): string {
@@ -203,8 +255,8 @@ function fieldValue(el: Element): string {
   return `value="${truncate(v.replace(/\s+/g, ' '), MAX_VALUE)}"`;
 }
 
-export function describeElement(el: Element): string {
-  const label = truncate(rawLabel(el), MAX_LABEL);
+export function describeElement(el: Element, root?: Element): string {
+  const label = truncate(rawLabel(el, root), MAX_LABEL);
   return label || `<${el.tagName.toLowerCase()}>`;
 }
 
@@ -240,7 +292,7 @@ function collect(root: Element | undefined): Entry[] {
     const kind = classify(el);
     if (!kind) return;
     if (!visibleCheck(el, root, cache)) return;
-    const label = truncate(rawLabel(el), MAX_LABEL);
+    const label = truncate(rawLabel(el, root), MAX_LABEL);
     if (!label) return;
     const entry: Entry = { el, kind, label };
     if (kind === 'heading') entry.detail = el.tagName.slice(1);
@@ -264,6 +316,7 @@ function formatItem(item: OutlineItem): string {
 }
 
 export function buildOutline(opts: OutlineOptions = {}): PageOutline {
+  pruneRefs();
   const max = opts.maxItems ?? DEFAULT_MAX_ITEMS;
   const entries = collect(opts.root);
   const truncated = entries.length > max;
@@ -273,42 +326,33 @@ export function buildOutline(opts: OutlineOptions = {}): PageOutline {
 
 // ---- reading text -------------------------------------------------------
 
-const BLOCK_TAGS = new Set([
-  'P', 'DIV', 'LI', 'UL', 'OL', 'TR', 'TD', 'TH', 'SECTION', 'ARTICLE', 'BR',
-  'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HEADER', 'FOOTER', 'MAIN', 'NAV', 'ASIDE', 'TABLE',
-]);
-
-export function readText(el: Element, maxChars = 2000): string {
+/**
+ * The readable text of one element. A field reads as its label and value, under the same
+ * privacy rules as the outline. Anything at or under data-bsquare-private reads as "(private)".
+ */
+export function readText(el: Element, maxChars = 2000, root?: Element): string {
   if (isField(el) || isEditableHost(el)) {
-    return `${describeElement(el)} ${fieldValue(el)}`;
+    return `${describeElement(el, root)} ${fieldValue(el)}`;
   }
-  const parts: string[] = [];
-  const walk = (node: Node) => {
-    if (node.nodeType === 3) {
-      parts.push(node.textContent || '');
-      return;
-    }
-    if (node.nodeType !== 1) return;
-    const child = node as Element;
-    if (child !== el && blockedLocally(child)) return;
-    const block = BLOCK_TAGS.has(child.tagName);
-    if (block) parts.push(' ');
-    child.childNodes.forEach(walk);
-    if (block) parts.push(' ');
-  };
-  walk(el);
-  const text = collapse(parts.join(''));
+  if (el.closest('[data-bsquare-private]')) return '(private)';
+  const text = visibleText(el);
   return text.length > maxChars ? text.slice(0, maxChars) + '…' : text;
 }
 
 // ---- target resolution --------------------------------------------------
 
-function describeMatch(el: Element, entries: Entry[]): string {
+function describeMatch(el: Element, entries: Entry[], root?: Element): string {
   const hit = entries.find((e) => e.el === el);
   if (hit) return `[${refOf(el)}] ${hit.kind} "${hit.label}"`;
-  return `[${refOf(el)}] ${el.tagName.toLowerCase()} "${describeElement(el)}"`;
+  return `[${refOf(el)}] ${el.tagName.toLowerCase()} "${describeElement(el, root)}"`;
 }
 
+/**
+ * Resolve an agent-supplied target to exactly one allowed element, or explain why not.
+ * Tries (1) a ref from read_page, (2) an element whose data-bsquare equals the target,
+ * (3) a case-insensitive exact label. Targets are never used as CSS selectors: they come
+ * from the model, and a selector could probe parts of the page the agent must not see.
+ */
 export function resolveTarget(
   target: string,
   opts: OutlineOptions = {},
@@ -330,7 +374,7 @@ export function resolveTarget(
   let entries: Entry[] | null = null;
   const ambiguous = (matches: Element[]) => {
     entries = entries ?? collect(root);
-    const shown = matches.slice(0, 5).map((m) => describeMatch(m, entries!));
+    const shown = matches.slice(0, 5).map((m) => describeMatch(m, entries!, root));
     const more = matches.length > 5 ? `, … (${matches.length} in total)` : '';
     return {
       error: `More than one element matches "${raw}": ${shown.join(', ')}${more}. Use a ref from read_page.`,
@@ -339,20 +383,14 @@ export function resolveTarget(
   const pick = (matches: Element[]) =>
     matches.length === 1 ? { element: matches[0] } : matches.length > 1 ? ambiguous(matches) : null;
 
-  // 2. data-bsquare="<target>"
-  const escaped = raw.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-  const byAttr = pick(visible(Array.from(scope.querySelectorAll(`[data-bsquare="${escaped}"]`))));
+  // 2. data-bsquare="<target>", compared as text (no selector is built from the target)
+  const named = Array.from(scope.querySelectorAll('[data-bsquare]')).filter(
+    (e) => (e.getAttribute('data-bsquare') ?? '').trim() === raw,
+  );
+  const byAttr = pick(visible(named));
   if (byAttr) return byAttr;
 
-  // 3. a CSS selector
-  try {
-    const bySelector = pick(visible(Array.from(scope.querySelectorAll(raw))));
-    if (bySelector) return bySelector;
-  } catch {
-    /* not a valid selector */
-  }
-
-  // 4. an exact, case-insensitive label
+  // 3. an exact, case-insensitive label
   entries = entries ?? collect(root);
   const wanted = raw.toLowerCase();
   const byLabel = pick(entries.filter((e) => e.label.toLowerCase() === wanted).map((e) => e.el));
