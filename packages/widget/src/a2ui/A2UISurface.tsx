@@ -146,8 +146,8 @@ export const A2UISurface: React.FC<A2UISurfaceProps> = ({ surface, onAction, onD
       }
       case 'Modal':
         return (
-          <A2UIModal key={key} style={style} triggerIsButton={components[c.trigger]?.component === 'Button'}
-            label={labelOf(c.trigger, scope)} trigger={render(c.trigger, scope, depth + 1, nextStack)}
+          <A2UIModal key={key} style={style} getLabel={() => labelOf(c.trigger, scope)}
+            trigger={render(c.trigger, scope, depth + 1, nextStack)}
             renderContent={() => render(c.content, scope, depth + 1, nextStack)} />
         );
       case 'Card':
@@ -157,7 +157,7 @@ export const A2UISurface: React.FC<A2UISurfaceProps> = ({ surface, onAction, onD
       case 'Button':
         return (
           <button key={key} type="button" className={`a2ui-button a2ui-button-${c.variant || 'default'}`} style={style}
-            onClick={() => runAction(c, scope)}>
+            data-a2ui-action={c.action?.event?.name ? 'event' : undefined} onClick={() => runAction(c, scope)}>
             {render(c.child, scope, depth + 1, nextStack)}
           </button>
         );

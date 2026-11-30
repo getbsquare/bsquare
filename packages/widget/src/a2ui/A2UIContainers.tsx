@@ -3,8 +3,10 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-const FOCUSABLE =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+/** Elements that take part in keyboard focus (before the per-element checks in `tabbablesIn`). */
+const FOCUS_CANDIDATES = 'a[href], button, input, select, textarea, [tabindex]';
+/** A trigger subtree "has controls" when it contains any of these. */
+const CONTROL_SELECTOR = 'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
 /** The panel the widget renders into (inside its shadow root). Overlays anchor here. */
 const PANEL_SELECTOR = '.bsquare-widget-container';
@@ -18,10 +20,23 @@ function prefersReducedMotion(): boolean {
   }
 }
 
-/** `document.activeElement` does not see into a shadow root; ask the element's own root. */
-function activeElementOf(el: Element | null): Element | null {
-  const root = el?.getRootNode() as Document | ShadowRoot | undefined;
-  return root && 'activeElement' in root ? root.activeElement : null;
+const isRadio = (el: Element): el is HTMLInputElement => el instanceof HTMLInputElement && el.type === 'radio';
+
+/**
+ * The elements Tab stops on inside `container`, in document order: enabled, not `tabindex="-1"`,
+ * not inside `[hidden]`, and one stop per named radio group (its checked radio, else its first).
+ */
+export function tabbablesIn(container: Element): HTMLElement[] {
+  const all = Array.from(container.querySelectorAll<HTMLElement>(FOCUS_CANDIDATES)).filter(el =>
+    !(el as HTMLButtonElement).disabled && el.tabIndex >= 0 && !el.closest('[hidden]')
+    && !(el instanceof HTMLInputElement && el.type === 'hidden'));
+  const groupStop = new Map<string, HTMLInputElement>();
+  for (const el of all) {
+    if (!isRadio(el) || !el.name) continue;
+    const cur = groupStop.get(el.name);
+    if (!cur || (el.checked && !cur.checked)) groupStop.set(el.name, el);
+  }
+  return all.filter(el => !isRadio(el) || !el.name || groupStop.get(el.name) === el);
 }
 
 // ---- Tabs --------------------------------------------------------------------
@@ -73,23 +88,32 @@ export const A2UITabs: React.FC<TabsProps> = ({ titles, renderPanel, style }) =>
 // ---- Modal -------------------------------------------------------------------
 
 export interface ModalProps {
-  /** The rendered trigger component. */
+  /** The rendered trigger component; null (not streamed yet / missing) renders no trigger at all. */
   trigger: React.ReactNode;
-  /** True when the trigger is itself a button (it then keeps its own focus and keyboard handling). */
-  triggerIsButton: boolean;
-  /** Accessible name for the dialog (the trigger's text). */
-  label?: string;
+  /** Accessible name for the dialog (the trigger's text). Called only while the dialog is open. */
+  getLabel: () => string;
   renderContent: () => React.ReactNode;
   style?: React.CSSProperties;
 }
 
-export const A2UIModal: React.FC<ModalProps> = ({ trigger, triggerIsButton, label, renderContent, style }) => {
+export const A2UIModal: React.FC<ModalProps> = ({ trigger, getLabel, renderContent, style }) => {
   const [open, setOpen] = useState(false);
   const [panel, setPanel] = useState<Element | null>(null);
+  // Does the trigger subtree contain its own controls (a Button, an input...)? Measured from the DOM.
+  const [shape, setShape] = useState({ hasControls: false, hasText: true });
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const wasOpen = useRef(false);
+  const hasControlsRef = useRef(false);
+  hasControlsRef.current = shape.hasControls;
+
+  useLayoutEffect(() => {
+    const w = wrapperRef.current;
+    if (!w) return;
+    const next = { hasControls: !!w.querySelector(CONTROL_SELECTOR), hasText: !!w.textContent?.trim() };
+    setShape(prev => (prev.hasControls === next.hasControls && prev.hasText === next.hasText ? prev : next));
+  });
 
   const show = () => {
     // Cover the chat panel (not the host page), staying inside the widget's shadow root.
@@ -98,66 +122,112 @@ export const A2UIModal: React.FC<ModalProps> = ({ trigger, triggerIsButton, labe
   };
   const close = useCallback(() => setOpen(false), []);
 
+  // Containment while open. Runs once per open (depends on `open` only), so surface updates
+  // while the dialog is open never move focus.
   useEffect(() => {
-    if (open) {
-      // Focus the first control in the content, else the close button.
-      const first = dialogRef.current?.querySelector('.a2ui-modal-body')?.querySelector<HTMLElement>(FOCUSABLE);
-      (first ?? closeRef.current)?.focus();
-    } else if (wasOpen.current) {
-      const w = wrapperRef.current;
-      const target = triggerIsButton ? w?.querySelector<HTMLElement>('button') : w;
-      target?.focus();
+    const overlay = overlayRef.current;
+    const dialog = dialogRef.current;
+    if (!open || !overlay || !dialog) return;
+
+    // 1. Everything else in the panel is inert (remember what already was).
+    const madeInert: Element[] = [];
+    for (const sib of Array.from(overlay.parentElement?.children ?? [])) {
+      if (sib === overlay || sib.hasAttribute('inert')) continue;
+      sib.setAttribute('inert', '');
+      madeInert.push(sib);
     }
-    wasOpen.current = open;
-  }, [open, triggerIsButton]);
+
+    const root = dialog.getRootNode() as Document | ShadowRoot;
+    const focusIn = () => {
+      const body = dialog.querySelector('.a2ui-modal-body');
+      ((body && tabbablesIn(body)[0]) || closeRef.current || dialog).focus();
+    };
+
+    // 2. Escape closes from anywhere in the root; Tab / Shift+Tab cycle inside the dialog.
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      e.preventDefault();
+      const items = tabbablesIn(dialog);
+      if (items.length === 0) return dialog.focus();
+      const active = root.activeElement;
+      let i = items.indexOf(active as HTMLElement);
+      if (i === -1 && active && isRadio(active) && active.name) {
+        i = items.findIndex(el => isRadio(el) && el.name === active.name);
+      }
+      const n = items.length;
+      const next = i === -1 ? (e.shiftKey ? n - 1 : 0) : (i + (e.shiftKey ? -1 : 1) + n) % n;
+      items[next].focus();
+    };
+    // 3. Focus that lands outside (e.g. the chat input auto-focusing) is moved back in.
+    const onFocusIn = (e: Event) => {
+      if (e.target instanceof Node && !dialog.contains(e.target)) focusIn();
+    };
+
+    root.addEventListener('keydown', onKeyDown as EventListener, true);
+    root.addEventListener('focusin', onFocusIn, true);
+    focusIn();
+
+    return () => {
+      root.removeEventListener('keydown', onKeyDown as EventListener, true);
+      root.removeEventListener('focusin', onFocusIn, true);
+      for (const el of madeInert) el.removeAttribute('inert');
+      // Back to the trigger (skipped on unmount: the wrapper is gone by then).
+      const w = wrapperRef.current;
+      if (w?.isConnected) {
+        const target = hasControlsRef.current ? w.querySelector<HTMLElement>(CONTROL_SELECTOR) : w;
+        target?.focus();
+      }
+    };
+  }, [open]);
 
   const onTriggerKeyDown = (e: React.KeyboardEvent) => {
-    if (triggerIsButton || (e.key !== 'Enter' && e.key !== ' ')) return;
+    if (e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
     show();
   };
 
-  const onDialogKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      e.stopPropagation();
-      close();
-      return;
-    }
-    if (e.key !== 'Tab' || !dialogRef.current) return;
-    // Keep Tab inside the dialog.
-    const items = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE));
-    if (items.length === 0) return;
-    const active = activeElementOf(dialogRef.current);
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (e.shiftKey && active === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && active === last) {
-      e.preventDefault();
-      first.focus();
-    }
+  // A Button inside the dialog that fired an event action: its result appears in the chat
+  // (which the dialog covers), so close after the click has been handled.
+  const onDialogClick = (e: React.MouseEvent) => {
+    if (e.target instanceof Element && e.target.closest('[data-a2ui-action="event"]')) close();
   };
 
   const overlay = open ? (
-    <div className={`a2ui-modal-overlay${panel ? '' : ' a2ui-modal-overlay-fixed'}`}
+    <div ref={overlayRef} className={`a2ui-modal-overlay${panel ? '' : ' a2ui-modal-overlay-fixed'}`}
       onClick={e => { if (e.target === e.currentTarget) close(); }}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={label || 'Details'} className="a2ui-modal"
-        tabIndex={-1} onKeyDown={onDialogKeyDown}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={getLabel() || 'Details'} className="a2ui-modal"
+        tabIndex={-1} onClick={onDialogClick}>
         <button ref={closeRef} type="button" className="a2ui-modal-close" aria-label="Close" onClick={close}>×</button>
         <div className="a2ui-modal-body">{renderContent()}</div>
       </div>
     </div>
   ) : null;
 
+  // With controls inside, the wrapper is not a control itself; otherwise it is the button.
+  const wrapperProps = shape.hasControls ? {} : {
+    role: 'button',
+    tabIndex: 0,
+    'aria-haspopup': 'dialog' as const,
+    'aria-label': shape.hasText ? undefined : 'Open details',
+    onKeyDown: onTriggerKeyDown,
+  };
+
   return (
     <>
-      <div ref={wrapperRef} className="a2ui-modal-trigger" style={style}
-        {...(triggerIsButton ? {} : { role: 'button', tabIndex: 0, 'aria-haspopup': 'dialog' as const, onKeyDown: onTriggerKeyDown })}
-        // Capture phase: opening the modal replaces the trigger Button's own action.
-        onClickCapture={e => { e.stopPropagation(); show(); }}>
-        {trigger}
-      </div>
+      {trigger != null ? (
+        <div ref={wrapperRef} className="a2ui-modal-trigger" style={style} {...wrapperProps}
+          // Capture phase: activating anything in the trigger opens the dialog instead of running
+          // that control's own action (an event, an openUrl, a checkbox toggle...).
+          onClickCapture={e => { e.preventDefault(); e.stopPropagation(); show(); }}>
+          {trigger}
+        </div>
+      ) : null}
       {overlay && panel ? createPortal(overlay, panel) : overlay}
     </>
   );
