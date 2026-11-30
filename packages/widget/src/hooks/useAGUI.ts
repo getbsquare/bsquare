@@ -18,12 +18,17 @@ export interface Message {
   toolName?: string;
   /** Text shown in the chat instead of `content` (e.g. for A2UI action messages). */
   display?: string;
+  /** Widget-generated failure notice; shown in the chat, never sent to the agent. */
+  error?: boolean;
   uiBlock?:
     | { type: 'chart'; spec: any }
     | { type: 'a2ui'; surface: SurfaceState };
 }
 
 const isA2UIMessage = (m: Message) => m.uiBlock?.type === 'a2ui';
+
+/** Generic on purpose: backend error text can leak internals onto the host page. */
+export const RUN_ERROR_TEXT = "Sorry, something went wrong and I couldn't finish that. Please try again.";
 
 /** Apply A2UI server messages to the chat: each surface lives in its own message. */
 export function applyA2UIMessages(prev: Message[], payload: any, newId: () => string = uuidv4): Message[] {
@@ -105,9 +110,17 @@ export const useAGUI = (apiUrl: string, apiToken?: string, tenantId?: string, ho
     setMessages(prev => [...prev, userMessage]);
     setIsLoading(true);
 
+    let runEnded = false;
+    const reportFailure = (detail: unknown) => {
+      console.error('AG-UI run failed:', detail);
+      runEnded = true;
+      setMessages(prev => [...prev, { role: 'assistant', content: RUN_ERROR_TEXT, message_id: uuidv4(), error: true }]);
+      setIsLoading(false);
+    };
+
     try {
       // A2UI surfaces are client-side UI state, not conversation turns.
-      const aguiMessages = [...messages, userMessage].filter(msg => !isA2UIMessage(msg)).map(msg => {
+      const aguiMessages = [...messages, userMessage].filter(msg => !isA2UIMessage(msg) && !msg.error).map(msg => {
         const aguiMsg: any = {
           role: msg.role as 'user' | 'assistant' | 'tool',
           content: msg.content,
@@ -502,12 +515,12 @@ export const useAGUI = (apiUrl: string, apiToken?: string, tenantId?: string, ho
               }
               
               if (eventData.type === 'RUN_FINISHED') {
+                runEnded = true;
                 setIsLoading(false);
               }
               
               if (eventData.type === 'RUN_ERROR') {
-                console.error('AG-UI Error:', eventData.message);
-                setIsLoading(false);
+                reportFailure(eventData.message);
               }
             } catch (e) {
               // Skip invalid JSON lines
@@ -515,9 +528,10 @@ export const useAGUI = (apiUrl: string, apiToken?: string, tenantId?: string, ho
           }
         }
       }
+      // Stream closed without RUN_FINISHED / RUN_ERROR (proxy timeout, crash).
+      if (!runEnded) reportFailure('stream ended without RUN_FINISHED');
     } catch (error) {
-      console.error('Failed to send message:', error);
-      setIsLoading(false);
+      reportFailure(error);
     }
   }, [apiUrl, apiToken, tenantId, messages]);
 

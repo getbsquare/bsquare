@@ -320,6 +320,13 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ apiUrl, sessionId, theme 
                   </AgentRow>
                 );
               }
+              if (message.error) {
+                return (
+                  <AgentRow key={message.message_id}>
+                    <div className="bsquare-widget-error" role="alert">{message.content}</div>
+                  </AgentRow>
+                );
+              }
               if (message.role === 'user') {
                 return (
                   <div key={message.message_id} className={`bsquare-widget-message user${message.display ? ' action' : ''}`}>
