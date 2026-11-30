@@ -111,6 +111,10 @@ def test_input_helpers_match_the_catalog():
         "variant": "multipleSelection",
         "displayStyle": "chips",
     }
+    assert a2ui.choice_picker("c", None, [("One", 1), ("Two", 2.5)], "/n")["options"] == [
+        {"label": "One", "value": "1"},
+        {"label": "Two", "value": "2.5"},
+    ]
     assert a2ui.slider("s", "Budget", "/budget", max=500) == {
         "id": "s",
         "component": "Slider",

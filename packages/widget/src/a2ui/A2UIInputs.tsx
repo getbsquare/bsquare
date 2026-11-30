@@ -10,15 +10,33 @@ export interface ChoiceOption {
   value: string;
 }
 
-/** Keep only well-formed `{label, value}` options; `resolve` turns a dynamic label into a value. */
+/** At most this many options are rendered. */
+export const MAX_OPTIONS = 100;
+const warnedOptions = new WeakSet<object>();
+
+/**
+ * Keep only well-formed `{label, value}` options, drop duplicate values (first wins) and cap at
+ * MAX_OPTIONS (warning once per options array). `resolve` turns a dynamic label into a value.
+ */
 export function normalizeOptions(raw: unknown, resolve: (v: any) => any): ChoiceOption[] {
   if (!Array.isArray(raw)) return [];
   const out: ChoiceOption[] = [];
+  const seen = new Set<string>();
+  let valid = 0;
   for (const o of raw) {
     if (!o || typeof o !== 'object') continue;
     if (typeof o.value !== 'string' && typeof o.value !== 'number') continue;
+    const value = String(o.value);
+    if (seen.has(value)) continue;
+    seen.add(value);
+    valid++;
+    if (out.length >= MAX_OPTIONS) continue;
     const label = resolve(o.label);
-    out.push({ value: String(o.value), label: label == null || label === '' ? String(o.value) : String(label) });
+    out.push({ value, label: label == null || label === '' ? value : String(label) });
+  }
+  if (valid > MAX_OPTIONS && !warnedOptions.has(raw)) {
+    warnedOptions.add(raw);
+    console.warn(`[a2ui] ChoicePicker: showing the first ${MAX_OPTIONS} of ${valid} options`);
   }
   return out;
 }

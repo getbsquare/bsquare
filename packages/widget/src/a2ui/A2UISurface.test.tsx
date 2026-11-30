@@ -882,3 +882,19 @@ describe('fix round 1: R10 Tabs', () => {
   });
 });
 
+describe('fix round 1: R11 ChoicePicker hardening', () => {
+  it('renders at most 100 options with one warning, and drops duplicate values (first wins)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const options = [{ label: 'First', value: 'dup' }, { label: 'Second', value: 'dup' },
+      ...Array.from({ length: 150 }, (_, i) => ({ label: `O${i}`, value: `v${i}` }))];
+    const surface = surfaceOf([{ id: 'root', component: 'ChoicePicker', label: 'Many', variant: 'multipleSelection', options, value: { path: '/x' } }], { x: [] });
+    const { rerender } = render(<A2UISurface surface={surface} />);
+    expect(screen.getAllByRole('checkbox')).toHaveLength(100);
+    expect(screen.getByRole('checkbox', { name: 'First' })).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: 'Second' })).toBeNull();
+    rerender(<A2UISurface surface={{ ...surface, dataModel: { x: ['v1'] } }} />);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+});
+
