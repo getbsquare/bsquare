@@ -158,3 +158,25 @@ def test_endpoint_rejects_missing_tool_call_id():
     # the None key must NOT have been written
     from bsquare_host.host_actions import host_action_results
     assert None not in host_action_results
+
+
+async def test_result_posted_before_tool_starts_waiting_is_not_lost():
+    # The widget runs the host action on TOOL_CALL_END and POSTs the result,
+    # which can arrive before the backend tool function has started waiting.
+    # That early result must be picked up, not left to time out (a timeout
+    # makes the model retry, so the page action runs twice).
+    app = FastAPI()
+    setup_host_action_endpoint(app)
+    client = TestClient(app)
+    client.post("/host-action-result", json={
+        "toolCallId": "early-1", "toolName": "slow_action",
+        "result": {"success": True}, "success": True,
+    })
+
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+    out = await slow_action(_Ctx("early-1", _Deps(_State())))
+    assert loop.time() - started < 0.15, "should not wait for the timeout"
+    assert "completed successfully" in out
+    assert "early-1" not in pending_host_actions
+    assert "early-1" not in host_action_results
