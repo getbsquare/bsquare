@@ -89,12 +89,37 @@ def column(id: str, children: Sequence[str] | dict, *, justify: Optional[str] = 
     return _c(id, "Column", children=list(children) if not isinstance(children, dict) else children, justify=justify, align=align)
 
 
-def list_(id: str, children: Sequence[str] | dict, *, direction: Optional[str] = None) -> Component:
-    return _c(id, "List", children=list(children) if not isinstance(children, dict) else children, direction=direction)
+def list_(
+    id: str,
+    children: Sequence[str] | dict,
+    *,
+    direction: Optional[str] = None,
+    align: Optional[str] = None,
+) -> Component:
+    """List. ``direction="horizontal"`` with two or more children renders as a carousel.
+
+    ``align`` (cross axis): start, center, end, stretch.
+    """
+    return _c(
+        id, "List", children=list(children) if not isinstance(children, dict) else children, direction=direction, align=align
+    )
 
 
 def card(id: str, child: str) -> Component:
     return _c(id, "Card", child=child)
+
+
+def tabs(id: str, tabs: Sequence[tuple[Dynamic, str]]) -> Component:
+    """Tabs. ``tabs`` is a list of ``(title, child id)``; the first tab starts active."""
+    return _c(id, "Tabs", tabs=[{"title": title, "child": child} for title, child in tabs])
+
+
+def modal(id: str, trigger: str, content: str) -> Component:
+    """Modal. Activating ``trigger`` opens ``content`` in a dialog over the chat panel.
+
+    When the trigger is a button, opening the dialog replaces the button's own action.
+    """
+    return _c(id, "Modal", trigger=trigger, content=content)
 
 
 def divider(id: str, *, axis: Optional[str] = None) -> Component:
@@ -123,6 +148,84 @@ def text_field(id: str, label: Dynamic, value_path: str, *, variant: Optional[st
 
 def checkbox(id: str, label: Dynamic, value_path: str) -> Component:
     return _c(id, "CheckBox", label=label, value=bind(value_path))
+
+
+def choice_picker(
+    id: str,
+    label: Optional[Dynamic],
+    options: Sequence[tuple[Dynamic, str]],
+    value_path: str,
+    *,
+    variant: Optional[str] = None,
+    display_style: Optional[str] = None,
+) -> Component:
+    """Pick one or more options. ``options`` is a list of ``(label, value)``.
+
+    ``value_path`` holds a list of the chosen values. ``variant``: mutuallyExclusive
+    (default) or multipleSelection. ``display_style``: checkbox (default) or chips.
+    """
+    return _c(
+        id,
+        "ChoicePicker",
+        label=label,
+        options=[{"label": lbl, "value": value} for lbl, value in options],
+        value=bind(value_path),
+        variant=variant,
+        displayStyle=display_style,
+    )
+
+
+def slider(id: str, label: Optional[Dynamic], value_path: str, *, max: float, min: Optional[float] = None) -> Component:
+    """Range slider bound to a number. ``min`` defaults to 0."""
+    return _c(id, "Slider", label=label, value=bind(value_path), max=max, min=min)
+
+
+def date_time_input(
+    id: str,
+    label: Optional[Dynamic],
+    value_path: str,
+    *,
+    date: bool = True,
+    time: bool = False,
+    min: Optional[Dynamic] = None,
+    max: Optional[Dynamic] = None,
+) -> Component:
+    """Date and/or time picker bound to an ISO 8601 string (e.g. ``2026-12-01`` or ``2026-12-01T14:30``)."""
+    return _c(
+        id,
+        "DateTimeInput",
+        label=label,
+        value=bind(value_path),
+        enableDate=True if date else None,
+        enableTime=True if time else None,
+        min=min,
+        max=max,
+    )
+
+
+def rating(id: str, value: Dynamic, *, max: Optional[int] = None, count: Optional[Dynamic] = None) -> Component:
+    """BSquare extension: read-only stars (half-star precision). ``max`` defaults to 5.
+
+    ``count`` (e.g. the number of reviews) is shown after the stars as ``(128)``.
+    """
+    return _c(id, "Rating", value=value, max=max, count=count)
+
+
+def stepper(
+    id: str,
+    value_path: str,
+    *,
+    label: Optional[Dynamic] = None,
+    min: Optional[float] = None,
+    max: Optional[float] = None,
+    step: Optional[float] = None,
+) -> Component:
+    """BSquare extension: − value + buttons around a bound number, e.g. a quantity.
+
+    ``min`` defaults to 1 and ``step`` to 1. Inside a template, use a relative
+    ``value_path`` (``"qty"``) so each item keeps its own value.
+    """
+    return _c(id, "Stepper", value=bind(value_path), label=label, min=min, max=max, step=step)
 
 
 def chart(id: str, spec: Mapping[str, Any] | dict) -> Component:
