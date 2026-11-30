@@ -35,7 +35,9 @@ const ITEM_SELECTOR =
 // ---- refs ---------------------------------------------------------------
 
 const refByElement = new WeakMap<Element, string>();
-const elementByRef = new Map<string, WeakRef<Element>>();
+// Held weakly where WeakRef exists, so removed elements can be collected.
+const WeakRefCtor: (new (el: Element) => { deref(): Element | undefined }) | undefined = (globalThis as any).WeakRef;
+const elementByRef = new Map<string, { deref(): Element | undefined }>();
 let refCounter = 0;
 
 function refOf(el: Element): string {
@@ -43,7 +45,7 @@ function refOf(el: Element): string {
   if (!ref) {
     ref = `e${++refCounter}`;
     refByElement.set(el, ref);
-    elementByRef.set(ref, new WeakRef(el));
+    elementByRef.set(ref, WeakRefCtor ? new WeakRefCtor(el) : { deref: () => el });
   }
   return ref;
 }
