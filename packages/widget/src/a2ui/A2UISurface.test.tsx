@@ -779,3 +779,30 @@ describe('fix round 1: R6 Stepper', () => {
   });
 });
 
+describe('fix round 1: R7 strict date/time parsing', () => {
+  it('accepts anchored ISO 8601 / RFC 3339 shapes only', async () => {
+    const { toInputValue } = await import('./A2UIInputs');
+    expect(toInputValue('2026-12-01t14:30:00Z', 'datetime-local')).toBe('2026-12-01T14:30');
+    expect(toInputValue('2026-12-01 09:15', 'datetime-local')).toBe('2026-12-01T09:15');
+    expect(toInputValue('2026-12-01T09:15:30.123+02:00', 'time')).toBe('09:15');
+    expect(toInputValue('14:30:15.5', 'time')).toBe('14:30');
+    expect(toInputValue('2026-12-01', 'datetime-local')).toBe('2026-12-01T00:00');
+    expect(toInputValue('2026-12-01T10:00Z', 'date')).toBe('2026-12-01');
+    expect(toInputValue('meeting at 14:30 tomorrow', 'time')).toBe('');
+    expect(toInputValue('2026-02-31', 'date')).toBe('');
+    expect(toInputValue('2026-12-0199', 'date')).toBe('');
+    expect(toInputValue('14:3099', 'time')).toBe('');
+    expect(toInputValue('25:00', 'time')).toBe('');
+    expect(toInputValue('2026-12-01T14:30 later', 'datetime-local')).toBe('');
+    expect(toInputValue('2024-02-29', 'date')).toBe('2024-02-29');
+    expect(toInputValue('2026-12-01', 'time')).toBe('');
+  });
+
+  it('drops an invalid min/max', () => {
+    render(<A2UISurface surface={surfaceOf([{ id: 'root', component: 'DateTimeInput', label: 'When', value: { path: '/d' }, min: '2026-02-30', max: '2026-12-31' }], { d: '' })} />);
+    const input = screen.getByLabelText('When') as HTMLInputElement;
+    expect(input.hasAttribute('min')).toBe(false);
+    expect(input.max).toBe('2026-12-31');
+  });
+});
+

@@ -127,23 +127,55 @@ export function dateTimeKind(enableDate: unknown, enableTime: unknown): DateTime
   return 'date'; // date only, or neither flag set
 }
 
-const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})/;
-const TIME_RE = /(?:^|T|\s)(\d{2}):(\d{2})/;
+// Anchored ISO 8601 / RFC 3339 shapes only. Seconds, fractions and a Z/offset are accepted and ignored.
+const TIME_PART = '(\\d{2}):(\\d{2})(?::(\\d{2})(?:\\.\\d+)?)?(?:[Zz]|[+-]\\d{2}(?::?\\d{2})?)?';
+const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const TIME_ONLY_RE = new RegExp(`^${TIME_PART}$`);
+const DATE_TIME_RE = new RegExp(`^(\\d{4})-(\\d{2})-(\\d{2})[Tt ]${TIME_PART}$`);
+
+function validDate(y: string, m: string, d: string): string | null {
+  const dt = new Date(0);
+  dt.setUTCFullYear(+y, +m - 1, +d); // not Date.UTC: it maps years 0–99 to 1900–1999
+  return dt.getUTCFullYear() === +y && dt.getUTCMonth() === +m - 1 && dt.getUTCDate() === +d ? `${y}-${m}-${d}` : null;
+}
+
+function validTime(h: string, min: string, sec?: string): string | null {
+  return +h <= 23 && +min <= 59 && (sec === undefined || +sec <= 59) ? `${h}:${min}` : null;
+}
+
+/** Parse a strict ISO 8601 date, time, or date-time string. Anything else → null. */
+export function parseIsoDateTime(v: unknown): { date?: string; time?: string } | null {
+  if (typeof v !== 'string') return null;
+  const s = v.trim();
+  let m = DATE_ONLY_RE.exec(s);
+  if (m) {
+    const date = validDate(m[1], m[2], m[3]);
+    return date ? { date } : null;
+  }
+  m = TIME_ONLY_RE.exec(s);
+  if (m) {
+    const time = validTime(m[1], m[2], m[3]);
+    return time ? { time } : null;
+  }
+  m = DATE_TIME_RE.exec(s);
+  if (m) {
+    const date = validDate(m[1], m[2], m[3]);
+    const time = validTime(m[4], m[5], m[6]);
+    return date && time ? { date, time } : null;
+  }
+  return null;
+}
 
 /**
  * Turn an ISO 8601 string into the value format of a `date`/`time`/`datetime-local` input.
  * The time zone suffix is ignored (the wall-clock time is shown as written). Unparseable → ''.
  */
 export function toInputValue(v: unknown, kind: DateTimeKind): string {
-  if (typeof v !== 'string') return '';
-  const s = v.trim();
-  const d = DATE_RE.exec(s);
-  const date = d && +d[2] >= 1 && +d[2] <= 12 && +d[3] >= 1 && +d[3] <= 31 ? `${d[1]}-${d[2]}-${d[3]}` : '';
-  const t = TIME_RE.exec(s);
-  const time = t && +t[1] <= 23 && +t[2] <= 59 ? `${t[1]}:${t[2]}` : '';
-  if (kind === 'date') return date;
-  if (kind === 'time') return time;
-  return date ? `${date}T${time || '00:00'}` : '';
+  const p = parseIsoDateTime(v);
+  if (!p) return '';
+  if (kind === 'date') return p.date ?? '';
+  if (kind === 'time') return p.time ?? '';
+  return p.date ? `${p.date}T${p.time ?? '00:00'}` : '';
 }
 
 export interface DateTimeInputProps {
