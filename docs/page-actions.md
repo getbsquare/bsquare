@@ -217,8 +217,13 @@ created. Your own `hostActions` win over a built-in with the same name.
 - A target is never treated as a CSS selector. Targets come from the model, and a selector could probe parts of the page the agent isn't allowed to see.
 - An element keeps the same ref for as long as it stays on the page. The widget doesn't add attributes to your page to do this.
 - The list stops at 150 elements and says it was cut off. The model is told to read one section with a target instead.
-- Reading one element's text returns only what a visitor can see, up to 2000 characters. It never includes what's typed in fields; field values appear only in the outline, under the privacy rules below.
-- Elements with `contenteditable` are listed as fields (`field(contenteditable)`), and `fill_field` sets their text.
+- `read_page` with a target depends on what the target is:
+  - **A container** (a section, a paragraph, a region): the text a visitor can see in it, up to 2000 characters. What's typed in the fields inside it is never included.
+  - **A field:** its outline line, the label plus the value, under the same privacy rules as the outline (`Email value="a@b.c"`, or `Card (private)`).
+  - **A button-like input** (`submit`, `button`, `reset`, `image`): its label only.
+  - **Anything in a private section** (see below): `(private)`.
+- Elements with `contenteditable` are listed as one field (`field(contenteditable)`). Their value is the visible text, and the headings or links inside them aren't listed separately. `fill_field` sets their text.
+- A dropdown lists its options by their visible labels. Hidden options, and options marked `data-bsquare-ignore` or `data-bsquare-private`, are left out and can't be picked.
 
 ### Mark up your page (optional)
 
@@ -226,22 +231,25 @@ None of this is required, but it helps:
 
 - **`data-bsquare="Search results"`** gives an element a name. The element is listed under that name (as a `region` if it isn't a link, button or field), and the agent can use the name as a target.
 - **`data-bsquare-ignore`** hides an element and everything inside it from the agent. It's not listed, not read and can't be targeted.
-- **`data-bsquare-private`** hides the values of the fields inside it (they show as `(private)`) and all the text inside it. Buttons, links and fields inside it are still listed by name, so the agent can use them. Use `data-bsquare-ignore` to hide them completely.
+- **`data-bsquare-private`** makes an element and everything inside it a private section. From a private section the agent learns only which buttons, links and fields exist, and their names. It never gets values, dropdown options, headings or any other text. Field values show as `(private)`, reading anything there returns `(private)`, and `fill_field` reports `(private)` instead of the value it set. Other elements in a private section are listed only if you give them a name with `data-bsquare="…"`, and then only by that name.
+
+  **Control names are still visible to the model.** A button labelled "Card ending 4242" inside a private section is listed as `button "Card ending 4242"`. To hide a section completely, use `data-bsquare-ignore` instead.
 
 Hidden elements (`hidden`, `aria-hidden="true"`, `inert`, `display: none`,
 `visibility: hidden`) are skipped too, and so is the widget itself.
 
 ### Privacy
 
-- Password fields, fields whose `autocomplete` includes a `cc-…` token (card details), `one-time-code`, `current-password` or `new-password`, and fields inside `data-bsquare-private` never have their values read. They show as `(private)`.
-- Text inside `data-bsquare-private`, hidden text, and the contents of fields are never returned when the agent reads an element.
+- Password fields, fields whose `autocomplete` includes a `cc-…` token (card details), `one-time-code`, `current-password` or `new-password`, and fields in a private section never have their values read. They show as `(private)`, and `fill_field` reports `(private)` for them too.
+- Reading a container never returns hidden text, text in a private section, or what's typed in its fields.
+- A private dropdown never names its options, not even in an error (`No such option in "Bank account".`).
 - `fill_field` refuses password, file and hidden inputs, button-like inputs (`submit`, `button`, `reset`, `image`), read-only fields, and disabled ones. Disabled includes fields inside a `<fieldset disabled>` and `aria-disabled="true"`. It never picks a disabled dropdown option.
 - `click_element` refuses disabled elements, with the same meaning of disabled.
 
 ### Things to know
 
 - `fill_field` uses the browser's native value setter and fires `input` and `change` events, so React and Vue forms see the new value.
-- `fill_field` reports what the field actually holds afterwards. If the field rejects the value (for example `next Friday` in a date field), the action fails with a hint such as `The field "Check-in" did not accept "next Friday". Use YYYY-MM-DD.`
+- `fill_field` reports what the field actually holds afterwards (for a dropdown, the chosen option's label). If the field rejects the value (for example `next Friday` in a date field), the action fails with a hint such as `The field "Check-in" did not accept "next Friday". Use YYYY-MM-DD.`
 - **A click that navigates to another page ends the agent's current reply.** The page unloads, so the widget can't report the result or keep streaming. The conversation is still there on the next page.
 
 ## The agent cursor
