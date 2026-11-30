@@ -898,3 +898,25 @@ describe('fix round 1: R11 ChoicePicker hardening', () => {
   });
 });
 
+describe('fix round 1: R12/R13 lists and the Modal fallback', () => {
+  it('evaluates the children of a one-child horizontal List once', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(<A2UISurface surface={surfaceOf([
+      { id: 'root', component: 'List', direction: 'horizontal', children: ['x'] },
+      { id: 'x', component: 'Hologram' },
+    ])} />);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
+  it('renders the overlay inline with the fixed class when there is no widget panel', () => {
+    const { container } = render(<A2UISurface surface={modalWith([{ id: 'body', component: 'Text', text: 'Inside' }])} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    const overlay = screen.getByRole('dialog').parentElement!;
+    expect(overlay.classList.contains('a2ui-modal-overlay')).toBe(true);
+    expect(overlay.classList.contains('a2ui-modal-overlay-fixed')).toBe(true);
+    expect(container.contains(overlay)).toBe(true);
+    fireEvent.click(overlay);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
