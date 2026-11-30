@@ -762,6 +762,30 @@ class BSquareAssistant {
   border: 1px solid var(--border-primary); background: var(--bg-primary); color: var(--text-primary);
 }
 .a2ui-checkbox { display: flex; align-items: center; gap: 8px; color: var(--text-primary); }
+.a2ui-field input:focus-visible, .a2ui-choice input:focus-visible, .a2ui-chip:focus-visible, .a2ui-slider input:focus-visible {
+  outline: 2px solid var(--accent-primary); outline-offset: 2px;
+}
+.a2ui-field input[type='date'], .a2ui-field input[type='time'], .a2ui-field input[type='datetime-local'] { color-scheme: dark; min-width: 0; }
+.bsquare-widget-container[data-theme='light'] .a2ui-field input { color-scheme: light; }
+.a2ui-choice { border: none; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.a2ui-choice legend { padding: 0; margin-bottom: 6px; }
+.a2ui-choice-options { display: flex; flex-direction: column; gap: 6px; }
+.a2ui-choice-chips .a2ui-choice-options { flex-direction: row; flex-wrap: wrap; }
+.a2ui-choice-option { display: flex; align-items: center; gap: 8px; color: var(--text-primary); cursor: pointer; }
+.a2ui-choice-option input, .a2ui-checkbox input, .a2ui-slider input { accent-color: var(--accent-primary); }
+.a2ui-choice-option:has(input:disabled) { cursor: default; opacity: 0.7; }
+.a2ui-chip {
+  font: inherit; font-size: 12.5px; cursor: pointer; padding: 5px 11px; border-radius: var(--radius-pill);
+  border: 1px solid var(--border-primary); background: transparent; color: var(--text-primary);
+  transition: background 0.15s, border-color 0.15s;
+}
+.a2ui-chip:hover:not(:disabled) { border-color: var(--accent-soft-border); background: var(--accent-soft); }
+.a2ui-chip[aria-pressed='true'] { background: var(--accent-primary); border-color: var(--accent-primary); color: var(--accent-text); }
+.a2ui-chip:disabled { cursor: default; opacity: 0.7; }
+.a2ui-slider-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.a2ui-slider-value { font-family: var(--font-mono); font-size: 12px; color: var(--text-primary); }
+.a2ui-slider input[type='range'] { width: 100%; padding: 0; border: none; background: transparent; cursor: pointer; }
+.a2ui-slider input[type='range']:disabled { cursor: default; opacity: 0.6; }
 .bsquare-widget-message.user.action { font-size: 12.5px; opacity: 0.85; }
 .bsquare-widget-message.user.action::before { content: '▸ '; }
 
