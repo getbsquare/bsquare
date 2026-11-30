@@ -8,13 +8,28 @@ toasts — all on a third-party "Northwind Supply" store the widget is injected 
 
 Five host actions, each backed by a matching PydanticAI tool:
 
-| Host action          | What it does on the page                                                                                         |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `navigate_to_page`   | switches the store to a category page (home / outerwear / packs / camp / accessories) and updates the active nav |
-| `highlight_products` | spotlights ONE item (`product="Trail Jacket"`) or a whole category (`category="camp"`)                           |
-| `add_to_cart`        | flashes the product and updates the cart (contents + count)                                                      |
-| `get_cart`           | reads back the current cart items, quantities, and total                                                         |
-| `show_notification`  | drops a toast (info / success / error)                                                                           |
+| Host action          | What it does on the page                                                                                         | Agent cursor goes to |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------- |
+| `navigate_to_page`   | switches the store to a category page (home / outerwear / packs / camp / accessories) and updates the active nav | the nav link         |
+| `highlight_products` | spotlights ONE item (`product="Trail Jacket"`) or a whole category (`category="camp"`)                           | the product's card (one item only) |
+| `add_to_cart`        | flashes the product and updates the cart (contents + count)                                                      | the product's card   |
+| `get_cart`           | reads back the current cart items, quantities, and total                                                         | the cart button      |
+| `show_notification`  | drops a toast (info / success / error)                                                                           | —                    |
+
+Each action with a known element has a `target` in `web/index.html`, so a small
+"Northwind Assistant" cursor glides there before the action runs. See
+[the agent cursor](../../docs/page-actions.md#the-agent-cursor).
+
+Two more tools render [interactive cards](../../docs/a2ui.md) in the chat:
+
+- **`show_products`** shows a swipeable carousel of product cards, each with a star
+  rating, a quantity stepper, an **Add to cart** button that adds the chosen quantity,
+  and a **Show** button that spotlights the item on the page. Both buttons run the
+  page action directly, without a round trip to the model. It filters by `category`,
+  exact `products`, `activity` (hiking / camping / backpacking) and `max_price`.
+- **`show_gear_finder`** shows a small form: activity chips, a budget slider and a
+  **Find gear** button. `find_gear` isn't a page action, so the click goes to the
+  agent, which answers with `show_products(activity=..., max_price=...)`.
 
 ## Setup
 
@@ -41,11 +56,13 @@ Then open http://localhost/web/index.html (or use Coolify deployment URLs).
 
 Try these prompts:
 
-- "show me the trail jacket"
-- "take me to the camp page"
+- "show me the trail jacket" (the cursor goes to the card)
+- "take me to the camp page" (the cursor goes to the Camp link)
 - "highlight the packs"
 - "add two pairs of merino socks"
-- "what's in my cart?"
+- "what's in my cart?" (the cursor goes to the cart)
+- "show me camp gear", then set a quantity on a card and press **Add to cart**
+- "help me pick gear", then choose an activity and a budget and press **Find gear**
 
 ## Deploy: Coolify
 
