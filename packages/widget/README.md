@@ -1,0 +1,166 @@
+# bsquare-widget
+
+Drop an AI agent into any web page. One script tag mounts a chat widget that
+**acts on the page it's on**: it can navigate, highlight things, fill a cart,
+and render interactive cards in the chat. It streams from an
+[AG-UI](https://docs.ag-ui.com) backend. The companion Python package
+[`getbsquare`](https://pypi.org/project/getbsquare/) wires one up with
+PydanticAI in a few lines.
+
+- **Isolated.** The widget renders in a Shadow DOM, so its CSS never leaks into your page and yours never leaks into it.
+- **Page actions.** You register plain JavaScript functions, and the agent calls them like tools.
+- **Interactive cards.** It renders [A2UI](https://a2ui.org) surfaces, such as product cards with buttons, that your backend sends.
+
+[Live demo](https://store-demo.getbsquare.com/) · [Quickstart](https://getbsquare.com/quickstart.html) · [Docs](https://github.com/getbsquare/bsquare/tree/main/docs) · [GitHub](https://github.com/getbsquare/bsquare)
+
+## Install
+
+With a bundler:
+
+```bash
+npm i bsquare-widget
+```
+
+```js
+import { mountAgent } from "bsquare-widget";
+```
+
+With a plain script tag (the bundle sets `window.BSquare`):
+
+```html
+<script src="https://unpkg.com/bsquare-widget@0.2/dist/bsquare-widget.global.js"></script>
+```
+
+React is bundled in, so there are no peer dependencies.
+
+## Quick start
+
+```html
+<script src="https://unpkg.com/bsquare-widget@0.2/dist/bsquare-widget.global.js"></script>
+<script>
+  BSquare.mountAgent({
+    apiUrl: "https://your-backend.example.com",
+    agentName: "Store assistant",
+    hostActions: [
+      {
+        name: "add_to_cart",
+        description: "Add a product to the cart",
+        parameters: {
+          product: { type: "string", description: "Exact product name", required: true },
+        },
+        handler: ({ product }) => {
+          cart.add(product); // your code
+          return { success: true, cart_count: cart.size };
+        },
+      },
+    ],
+  });
+</script>
+```
+
+You also need a backend. A minimal FastAPI + PydanticAI one is shown in the
+[`getbsquare` README](https://pypi.org/project/getbsquare/), and full examples
+are in [`examples/`](https://github.com/getbsquare/bsquare/tree/main/examples).
+
+## Page actions (`hostActions`)
+
+A page action is a function the agent can run in the visitor's browser:
+
+1. The model calls a backend tool, for example `add_to_cart(product="Trail Stove")`.
+2. The widget sees the call and runs your `handler` with the arguments.
+3. It sends the handler's return value back to the backend, and the tool returns it to the model.
+
+Each action needs **both halves**:
+
+- **In the browser:** an entry in `hostActions`. The widget matches actions by `name`.
+- **On the backend:** a tool with the same name, wrapped in `@host_action_proxy` from `getbsquare`. Its Python signature and docstring are what the model sees.
+
+The `description` and `parameters` you give in the browser are for your own
+reference and for `getAvailableHostActions()`. They are not sent to the model.
+
+```ts
+interface HostAction {
+  name: string;
+  description: string;
+  parameters: Record<string, { type: string; description: string; required?: boolean }>;
+  handler: (params: any) => any | Promise<any>; // the return value goes back to the agent
+}
+```
+
+Return a small JSON-serialisable object, such as `{ success: true, ... }`. If
+the handler throws, the error is shown in the chat and reported to the agent.
+The backend waits 5 seconds by default (`host_action_proxy(timeout=...)`).
+After that it tells the model the action is taking longer than expected.
+
+More in the [page actions guide](https://github.com/getbsquare/bsquare/blob/main/docs/page-actions.md).
+
+## Options
+
+`mountAgent(config)` accepts:
+
+| Option                      | Default                   | Purpose                                                                                                                                                       |
+| --------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apiUrl`                    | `"http://localhost:8001"` | Backend base URL. `/agent` and `/host-action-result` are appended.                                                                                            |
+| `hostActions`               | `[]`                      | Page actions the agent can run (see above).                                                                                                                   |
+| `agentName`                 | `"Assistant"`             | Title in the widget header.                                                                                                                                   |
+| `welcomeMessage`            | built-in greeting         | First message shown in an empty chat.                                                                                                                         |
+| `suggestions`               | `[]`                      | Starter-prompt chips shown until the chat starts. Clicking one sends it.                                                                                     |
+| `theme`                     | `"dark"`                  | `"dark"` or `"light"`.                                                                                                                                        |
+| `primaryColor`              | brand blue                | Accent colour override.                                                                                                                                       |
+| `toolDisplay`               | `"minimal"`               | `"minimal"` shows a compact card per tool call. `"detailed"` also shows each result.                                                                         |
+| `toolLabel`                 | the tool name             | Text on tool cards: a string, or `(toolName) => string`.                                                                                                      |
+| `uiActions`                 | `"direct"`                | When an A2UI button's action has the same name as a page action, `"direct"` runs it on the page immediately. `"agent"` sends every click to the agent. |
+| `showNewConversationButton` | `true`                    | Show the reset button in the header.                                                                                                                          |
+| `apiToken`                  | none                      | Sent as `Authorization: Bearer <token>` on every request.                                                                                                     |
+| `tenantId`                  | none                      | Sent as `X-Tenant-ID`. It also keeps a separate chat history per tenant.                                                                                      |
+| `containerId`               | `"bsquare-container"`     | The element to mount into. It is created at the end of `<body>` if it doesn't exist.                                                                          |
+| `onHostMessage`             | none                      | `({ type, data }) => void`. Receives every widget event (see below).                                                                                          |
+
+## Interactive cards (A2UI)
+
+Backend tools can render [A2UI v0.9.1](https://a2ui.org/specification/v0.9.1-a2ui/)
+surfaces in the chat: cards, rows and columns of text, images, buttons, text
+fields and checkboxes, plus a bar or line `Chart`. On the backend, return
+`a2ui.render_surface(...)` from a tool (see `getbsquare`).
+
+When a user clicks a card button:
+
+- **If the action name matches a page action** (with the default `uiActions: "direct"`), the widget runs it straight away. The agent learns about the click with the user's next message.
+- **Otherwise** the click goes to the agent as a message.
+
+The wire format and the supported components are listed in
+the [A2UI guide](https://github.com/getbsquare/bsquare/blob/main/docs/a2ui.md).
+
+## Widget events
+
+The widget dispatches a `bsquare-widget-message` DOM event (`event.detail`
+holds `{ type, data, timestamp }`) and calls `onHostMessage` for each of these:
+
+| `type`                   | When                                     |
+| ------------------------ | ---------------------------------------- |
+| `host-action-executing`  | A page action is about to run.           |
+| `host-action-completed`  | A page action returned (with `result`).  |
+| `host-action-error`      | A page action threw (with `error`).      |
+| `host-actions-updated`   | A page action was registered or removed. |
+| `new_conversation`       | The user reset the chat.                 |
+
+## Instance methods
+
+`mountAgent()` returns the widget instance:
+
+| Method                          | Purpose                                         |
+| ------------------------------- | ----------------------------------------------- |
+| `registerHostAction(action)`    | Add a page action after mounting.               |
+| `unregisterHostAction(name)`    | Remove one.                                     |
+| `getAvailableHostActions()`     | Names of the registered page actions.           |
+| `unmount()`                     | Remove the widget from the page.                |
+
+## Chat history
+
+Conversations are kept in the browser's `localStorage` (one per `tenantId`),
+so they survive reloads and navigation across your site. They expire after
+7 days, and the reset button starts a new one.
+
+## License
+
+MIT
