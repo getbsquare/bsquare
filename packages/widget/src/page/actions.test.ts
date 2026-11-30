@@ -263,7 +263,7 @@ describe('click_element', () => {
     html(`<button id="b" disabled>Search</button>`);
     const onClick = vi.fn();
     $('#b').addEventListener('click', onClick);
-    await expect(setup(['click_element']).run('click_element', { target: '#b' })).rejects.toThrow(/disabled/);
+    await expect(setup(['click_element']).run('click_element', { target: 'Search' })).rejects.toThrow(/disabled/);
     expect(onClick).not.toHaveBeenCalled();
   });
 
