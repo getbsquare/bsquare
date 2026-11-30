@@ -83,7 +83,7 @@ class BSquareAssistant {
     };
 
     // highlight_element's ring is the action itself, so it pulses even with agentCursor: false.
-    this.pageActionDeps.highlight = (el: Element) => this.getCursor().pulse(el, 2500);
+    this.pageActionDeps.highlight = (el: Element) => this.getCursor()?.pulse(el, 2500);
 
     // Built-in page actions go first, so a user action with the same name replaces them.
     // They must be in the map before mount(), which hands the list to React once.
@@ -122,6 +122,8 @@ class BSquareAssistant {
       this.container.className = 'bsquare-widget-container-root';
       document.body.appendChild(this.container);
     }
+    // Also on a reused container, so the page outline never lists the widget's host or its fallback content.
+    this.container.classList.add('bsquare-widget-container-root');
 
     // Create Shadow DOM for style isolation
     this.shadowRoot = this.container.attachShadow({ mode: 'open' });
@@ -1050,7 +1052,9 @@ class BSquareAssistant {
     }));
   }
 
-  private getCursor(): AgentCursor {
+  /** The cursor, created on first use; null once the widget is unmounted. */
+  private getCursor(): AgentCursor | null {
+    if (this.isDestroyed) return null;
     if (!this.cursor) {
       this.cursor = new AgentCursor({
         label: this.config.agentName || 'Assistant',
@@ -1077,7 +1081,7 @@ class BSquareAssistant {
 
   /** Point the agent cursor at the action's target, if it has one that resolves. */
   private async showActionTarget(action: HostAction, params: any, meta?: HostActionMeta): Promise<void> {
-    if (this.config.agentCursor === false || !action.target) return;
+    if (this.isDestroyed || this.config.agentCursor === false || !action.target) return;
     let el: Element | null = null;
     try {
       el = this.findElement(typeof action.target === 'function' ? action.target(params) : action.target);
@@ -1086,10 +1090,10 @@ class BSquareAssistant {
     }
     if (!el) return;
     if (meta?.source === 'user') {
-      this.getCursor().pulse(el);
+      this.getCursor()?.pulse(el);
       return;
     }
-    await this.getCursor().pointAt(el);
+    await this.getCursor()?.pointAt(el);
   }
 
   /** Move the agent cursor to an element (or the first match of a selector) and pulse it.
@@ -1097,8 +1101,9 @@ class BSquareAssistant {
   public pointAt(target: Element | string, opts?: PointOptions): Promise<void> {
     if (this.isDestroyed) return Promise.resolve();
     const el = this.findElement(target);
-    if (!el) return Promise.resolve();
-    return this.getCursor().pointAt(el, opts);
+    const cursor = this.getCursor();
+    if (!el || !cursor) return Promise.resolve();
+    return cursor.pointAt(el, opts);
   }
 
   private async executeHostAction(actionName: string, params: any, meta?: HostActionMeta): Promise<any> {
@@ -1116,6 +1121,8 @@ class BSquareAssistant {
 
       // Show the user where the agent is about to act. Bounded (≤ 800 ms) and never throws.
       await this.showActionTarget(action, params, meta);
+      // The widget may have been unmounted while the cursor moved: don't act on the page then.
+      if (this.isDestroyed) throw new Error('Widget was unmounted');
 
       const result = await action.handler(params);
       

@@ -422,3 +422,60 @@ describe('BSquareAssistant.pointAt with agentCursor: false', () => {
     vi.useRealTimers();
   });
 });
+
+// --- fix round 1 ---------------------------------------------------------------
+
+describe('R8: unmount during an action', () => {
+  it('does not run the handler, and leaves no overlay or listeners behind', async () => {
+    vi.useFakeTimers();
+    const addSpy = vi.spyOn(window, 'addEventListener');
+    const removeSpy = vi.spyOn(window, 'removeEventListener');
+    const viewport = (spy: any) => spy.mock.calls.filter(([t]: any[]) => t === 'scroll' || t === 'resize');
+    try {
+      document.body.insertAdjacentHTML('beforeend', '<button id="buy">Buy</button>');
+      // A custom action: its handler must not run.
+      const handler = vi.fn(() => 'ran');
+      const first = new BSquareAssistant({ hostActions: [{ ...action('buy', handler), target: '#buy' }] });
+      const p1 = (first as any).executeHostAction('buy', {}).catch((e: Error) => e);
+      await vi.advanceTimersByTimeAsync(100);
+      first.unmount();
+      expect(((await p1) as Error).message).toBe('Widget was unmounted');
+      expect(handler).not.toHaveBeenCalled();
+
+      // highlight_element (the reviewer's probe): its pulse must not recreate the overlay.
+      const assistant = new BSquareAssistant({ pageActions: ['highlight_element'] });
+      const p2 = (assistant as any).executeHostAction('highlight_element', { target: 'Buy' }).catch((e: Error) => e);
+      await vi.advanceTimersByTimeAsync(100);
+      assistant.unmount();
+      expect(((await p2) as Error).message).toBe('Widget was unmounted');
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(document.getElementById('bsquare-cursor-root')).toBeNull();
+      // Late calls after unmount are no-ops.
+      (assistant as any).pageActionDeps.highlight(document.getElementById('buy'));
+      await assistant.pointAt('#buy');
+      expect(document.getElementById('bsquare-cursor-root')).toBeNull();
+      expect(viewport(addSpy).length).toBeGreaterThan(0);
+      expect(viewport(removeSpy).length).toBe(viewport(addSpy).length);
+    } finally {
+      addSpy.mockRestore();
+      removeSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('R10: a reused container is excluded from the page outline', () => {
+  it('gets the widget root class, so its fallback content is not listed', async () => {
+    const { buildOutline } = await import('./page/outline');
+    document.body.innerHTML = '<div id="my-chat"><button>Fallback</button></div><button>Real</button>';
+    const assistant = new BSquareAssistant({ containerId: 'my-chat', pageActions: true });
+    await mount(assistant, 'my-chat');
+    expect(document.getElementById('my-chat')!.classList.contains('bsquare-widget-container-root')).toBe(true);
+    const labels = buildOutline().items.map((i) => i.label);
+    expect(labels).toContain('Real');
+    expect(labels).not.toContain('Fallback');
+    await act(async () => {
+      assistant.unmount();
+    });
+  });
+});
