@@ -408,3 +408,17 @@ describe('BSquareAssistant.pointAt after unmount', () => {
     expect(document.getElementById('bsquare-cursor-root')).toBeNull();
   });
 });
+
+describe('BSquareAssistant.pointAt with agentCursor: false', () => {
+  it('still points, because it was asked for explicitly', async () => {
+    vi.useFakeTimers();
+    document.body.insertAdjacentHTML('beforeend', '<button id="buy">Buy</button>');
+    const assistant = new BSquareAssistant({ agentCursor: false });
+    const p = assistant.pointAt('#buy');
+    expect(document.getElementById('bsquare-cursor-root')).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(800);
+    await p;
+    assistant.unmount();
+    vi.useRealTimers();
+  });
+});
