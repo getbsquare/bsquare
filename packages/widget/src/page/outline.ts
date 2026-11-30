@@ -5,6 +5,12 @@
  * Everything the agent sees (the outline, labels, and text read with read_page) goes
  * through one predicate, `skipped`, so the rules for ignored, hidden and private
  * content can't drift apart.
+ *
+ * Private scope: an element is in a private scope when it, or any ancestor, has
+ * `data-bsquare-private`. For anything in a private scope the model may learn only that an
+ * interactive control (link, button, field) exists and the control's name. Nothing else:
+ * no values, no option lists, no text. A non-control is listed only by its non-empty
+ * `data-bsquare` name.
  */
 
 export interface OutlineItem {
@@ -91,6 +97,15 @@ export function isEditableHost(el: Element): boolean {
   return v !== null && EDITABLE_VALUES.has(v.trim().toLowerCase());
 }
 
+/** In a private scope: the element or an ancestor has data-bsquare-private. */
+export function inPrivateScope(el: Element): boolean {
+  return !!el.closest('[data-bsquare-private]');
+}
+
+function isButtonInput(el: Element): boolean {
+  return el.tagName === 'INPUT' && BUTTON_INPUT_TYPES.has((el.getAttribute('type') || 'text').toLowerCase());
+}
+
 /**
  * Whether `el`, with its whole subtree, is hidden from the agent.
  * - 'element': listing and targeting. Skips ignored, hidden, inert, aria-hidden,
@@ -130,7 +145,9 @@ function blockedByAncestry(el: Element, cache?: Map<Element, boolean>): boolean 
   const cached = cache?.get(el);
   if (cached !== undefined) return cached;
   let result = skipped(el, 'element');
-  if (!result && el.parentElement) result = blockedByAncestry(el.parentElement, cache);
+  const parent = el.parentElement;
+  // An editing host is one field: nothing inside it is listed or targeted on its own.
+  if (!result && parent) result = isEditableHost(parent) || blockedByAncestry(parent, cache);
   cache?.set(el, result);
   return result;
 }
@@ -198,8 +215,10 @@ function associatedLabel(el: Element, root?: Element): string {
   }
   const wrap = el.closest('label');
   if (wrap) candidates.add(wrap);
+  const controlPrivate = inPrivateScope(el);
   return Array.from(candidates)
-    .filter((l) => visibleCheck(l, root))
+    // A label in a private scope may name only a control in a private scope.
+    .filter((l) => visibleCheck(l, root) && (controlPrivate || !inPrivateScope(l)))
     .map((l) => visibleText(l, true))
     .filter(Boolean)
     .join(' ');
@@ -229,12 +248,33 @@ function rawLabel(el: Element, root?: Element): string {
   return visibleText(el);
 }
 
-function isPrivate(el: Element): boolean {
-  if (el.closest('[data-bsquare-private]')) return true;
+/** A field whose value must not reach the model: in a private scope, a password, or a
+ *  card / one-time-code / password autocomplete field. */
+export function isPrivate(el: Element): boolean {
+  if (inPrivateScope(el)) return true;
   if (!isField(el) && !isEditableHost(el)) return false;
   if (inputType(el) === 'password') return true;
   const tokens = (el.getAttribute('autocomplete') || '').toLowerCase().split(/\s+/).filter(Boolean);
   return tokens.some((t) => t.startsWith('cc-') || PRIVATE_AUTOCOMPLETE.has(t));
+}
+
+/** An option's visible label, whitespace collapsed (what the outline shows). */
+export function optionLabel(o: HTMLOptionElement): string {
+  return collapse(o.label || o.textContent);
+}
+
+/**
+ * The options the agent may see and choose: not hidden, not ignored, and (in a public select)
+ * not private. Disabled options are listed; fill_field refuses them separately.
+ */
+export function agentOptions(sel: HTMLSelectElement): HTMLOptionElement[] {
+  const selectPrivate = inPrivateScope(sel);
+  return Array.from(sel.options).filter((o) => {
+    if (o.hidden || o.hasAttribute('hidden')) return false;
+    if (o.closest('[data-bsquare-ignore]')) return false;
+    if (!selectPrivate && o.closest('[data-bsquare-private]')) return false;
+    return true;
+  });
 }
 
 function fieldValue(el: Element): string {
@@ -243,12 +283,13 @@ function fieldValue(el: Element): string {
   if (type === 'checkbox' || type === 'radio') {
     return (el as HTMLInputElement).checked ? 'checked' : 'unchecked';
   }
-  if (isEditableHost(el)) return `value="${truncate(collapse(el.textContent), MAX_VALUE)}"`;
+  if (isEditableHost(el)) return `value="${truncate(visibleText(el), MAX_VALUE)}"`;
   if (el.tagName === 'SELECT') {
     const sel = el as HTMLSelectElement;
-    const opts = Array.from(sel.options).map((o) => collapse(o.label || o.textContent));
+    const allowed = agentOptions(sel);
+    const opts = allowed.map(optionLabel);
     const chosen = sel.selectedOptions && sel.selectedOptions[0];
-    const chosenLabel = chosen ? collapse(chosen.label || chosen.textContent) : '';
+    const chosenLabel = chosen && allowed.includes(chosen) ? optionLabel(chosen) : '';
     const shown = opts.slice(0, MAX_OPTIONS).join(', ') + (opts.length > MAX_OPTIONS ? ', …' : '');
     return `value="${truncate(chosenLabel, MAX_VALUE)}" options: ${shown}`;
   }
@@ -256,7 +297,16 @@ function fieldValue(el: Element): string {
   return `value="${truncate(v.replace(/\s+/g, ' '), MAX_VALUE)}"`;
 }
 
+function isControlKind(kind: OutlineItem['kind'] | null): boolean {
+  return kind === 'link' || kind === 'button' || kind === 'field';
+}
+
 export function describeElement(el: Element, root?: Element): string {
+  // In a private scope only a control's name, or a developer-chosen data-bsquare name, is shown.
+  if (inPrivateScope(el) && !isControlKind(classify(el))) {
+    const name = collapse(el.getAttribute('data-bsquare'));
+    return name ? truncate(name, MAX_LABEL) : '(private)';
+  }
   const label = truncate(rawLabel(el, root), MAX_LABEL);
   return label || `<${el.tagName.toLowerCase()}>`;
 }
@@ -290,10 +340,19 @@ function collect(root: Element | undefined): Entry[] {
   const cache = new Map<Element, boolean>();
   const entries: Entry[] = [];
   scope.querySelectorAll(ITEM_SELECTOR).forEach((el) => {
-    const kind = classify(el);
+    let kind = classify(el);
     if (!kind) return;
     if (!visibleCheck(el, root, cache)) return;
-    const label = truncate(rawLabel(el, root), MAX_LABEL);
+    let label: string;
+    if (inPrivateScope(el) && !isControlKind(kind)) {
+      // Private scope: headings and regions only by their developer-chosen name.
+      const name = collapse(el.getAttribute('data-bsquare'));
+      if (!name) return;
+      kind = 'region';
+      label = truncate(name, MAX_LABEL);
+    } else {
+      label = truncate(rawLabel(el, root), MAX_LABEL);
+    }
     if (!label) return;
     const entry: Entry = { el, kind, label };
     if (kind === 'heading') entry.detail = el.tagName.slice(1);
@@ -329,13 +388,15 @@ export function buildOutline(opts: OutlineOptions = {}): PageOutline {
 
 /**
  * The readable text of one element. A field reads as its label and value, under the same
- * privacy rules as the outline. Anything at or under data-bsquare-private reads as "(private)".
+ * privacy rules as the outline; a button-like input as its label. Anything in a private
+ * scope reads as "" (read_page reports it as "(private)").
  */
 export function readText(el: Element, maxChars = 2000, root?: Element): string {
+  if (inPrivateScope(el)) return '';
+  if (isButtonInput(el)) return describeElement(el, root);
   if (isField(el) || isEditableHost(el)) {
     return `${describeElement(el, root)} ${fieldValue(el)}`;
   }
-  if (el.closest('[data-bsquare-private]')) return '(private)';
   const text = visibleText(el);
   return text.length > maxChars ? text.slice(0, maxChars) + '…' : text;
 }

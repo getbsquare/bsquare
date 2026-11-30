@@ -212,7 +212,7 @@ describe('fill_field', () => {
     html(`<select id="s" aria-label="Size"><option value="s">Small</option><option value="m">Medium</option></select>`);
     let r = await fill({ target: 'Size', value: 'm' });
     expect($('#s').value).toBe('m');
-    expect(r).toEqual({ filled: 'Size', value: 'm' });
+    expect(r).toEqual({ filled: 'Size', value: 'Medium' }); // the visible label (S3)
     await fill({ target: 'Size', value: 'SMALL' });
     expect($('#s').value).toBe('s');
     await expect(fill({ target: 'Size', value: 'xl' })).rejects.toThrow(/Options: Small, Medium/);
@@ -341,7 +341,7 @@ describe('R6: disabled means :disabled or aria-disabled', () => {
     await expect(run('fill_field', { target: 'Plan', value: 'admin' })).rejects.toThrow('Options: Free, Pro');
     await expect(run('fill_field', { target: 'Plan', value: 'Old' })).rejects.toThrow('Options: Free, Pro');
     expect($('#s').value).toBe('free');
-    await expect(run('fill_field', { target: 'Plan', value: 'pro' })).resolves.toEqual({ filled: 'Plan', value: 'pro' });
+    await expect(run('fill_field', { target: 'Plan', value: 'pro' })).resolves.toEqual({ filled: 'Plan', value: 'Pro' });
   });
 });
 
@@ -446,5 +446,89 @@ describe('R1/R3 in actions', () => {
     html(`<button id="b" class="go">Go</button>`);
     await expect(setup(['click_element']).run('click_element', { target: '#b' })).rejects.toThrow(/No element matches/);
     await expect(setup(['click_element']).run('click_element', { target: 'button' })).rejects.toThrow(/No element matches/);
+  });
+});
+
+// --- fix round 2: one private scope -----------------------------------------------
+
+describe('S2: read_page in a private scope', () => {
+  it('returns the S1 label and "(private)"', async () => {
+    html(`
+      <h2 data-bsquare-private data-bsquare="Recovery">Recovery Key: ABCD-1234</h2>
+      <div data-bsquare-private><input aria-label="Card" value="4111"><section data-bsquare="Notes">secret notes</section></div>`);
+    const { run } = setup();
+    await expect(run('read_page', { target: 'Recovery' })).resolves.toEqual({ target: 'Recovery', text: '(private)' });
+    await expect(run('read_page', { target: 'Card' })).resolves.toEqual({ target: 'Card', text: '(private)' });
+    await expect(run('read_page', { target: 'Notes' })).resolves.toEqual({ target: 'Notes', text: '(private)' });
+  });
+});
+
+describe('S3: select options in fill_field', () => {
+  const fill = (params: any) => setup(['fill_field']).run('fill_field', params);
+  const bank = `<div data-bsquare-private>
+      <select id="b" aria-label="Bank account">
+        <option value="acct_secret_8821">Checking ****4829 ($14,200)</option>
+        <option value="acct_secret_9910">Savings ****9910 ($82,500)</option>
+      </select></div>`;
+
+  it('a private select never names its options in an error', async () => {
+    html(bank);
+    await expect(fill({ target: 'Bank account', value: '__bad__' })).rejects.toThrow(/^No such option in "Bank account"\.$/);
+  });
+
+  it('a private select reports (private) on success, never the option value', async () => {
+    html(bank);
+    await expect(fill({ target: 'Bank account', value: 'Savings ****9910 ($82,500)' })).resolves.toEqual({
+      filled: 'Bank account',
+      value: '(private)',
+    });
+    expect($('#b').value).toBe('acct_secret_9910');
+  });
+
+  it('hidden, ignored and private options of a public select are neither listed nor selectable', async () => {
+    html(`
+      <select id="r" aria-label="Role">
+        <option value="u" selected>User</option>
+        <option value="adm" data-bsquare-ignore>Internal Admin</option>
+        <option value="sec" data-bsquare-private>Secret Tier</option>
+        <option value="hid" hidden>Hidden Tier</option>
+        <option value="ed">Editor</option>
+      </select>`);
+    for (const v of ['adm', 'Internal Admin', 'sec', 'Secret Tier', 'hid', 'Hidden Tier']) {
+      const err = await fill({ target: 'Role', value: v }).catch((e: Error) => e.message);
+      expect(err).toBe(`No option "${v}" in "Role". Options: User, Editor`);
+    }
+    expect($('#r').value).toBe('u');
+  });
+
+  it('returns the visible label, and matches labels with whitespace collapsed', async () => {
+    html(`<select aria-label="Plan"><option value="p0">Free</option><option value="p1" label="Pro   Plan">Pro Plan</option></select>`);
+    await expect(fill({ target: 'Plan', value: 'Pro Plan' })).resolves.toEqual({ filled: 'Plan', value: 'Pro Plan' });
+    await expect(fill({ target: 'Plan', value: '  free ' })).resolves.toEqual({ filled: 'Plan', value: 'Free' });
+  });
+});
+
+describe('private fields in fill_field', () => {
+  it('report (private) instead of the value', async () => {
+    html(`
+      <div data-bsquare-private>
+        <input aria-label="Memo">
+        <input type="checkbox" aria-label="Agree">
+        <div contenteditable="true" aria-label="Journal"></div>
+      </div>
+      <input aria-label="Card" autocomplete="billing cc-number">`);
+    const { run } = setup(['fill_field']);
+    for (const [target, value] of [['Memo', 'hi'], ['Agree', 'true'], ['Journal', 'dear diary'], ['Card', '4111']]) {
+      await expect(run('fill_field', { target, value })).resolves.toEqual({ filled: target, value: '(private)' });
+    }
+  });
+});
+
+describe('S5: read_page on button-like inputs', () => {
+  it('returns the label only', async () => {
+    html(`<input type="image" alt="Checkout" value="internal_csrf_or_cmd"><input type="submit" value="Pay now">`);
+    const { run } = setup();
+    await expect(run('read_page', { target: 'Checkout' })).resolves.toEqual({ target: 'Checkout', text: 'Checkout' });
+    await expect(run('read_page', { target: 'Pay now' })).resolves.toEqual({ target: 'Pay now', text: 'Pay now' });
   });
 });

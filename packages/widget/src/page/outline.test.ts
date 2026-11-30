@@ -357,10 +357,10 @@ describe('R2: readText returns only visible, non-form text', () => {
     expect(readText(el('#d'))).toBe('a b');
   });
 
-  it('a target at or under data-bsquare-private reads as (private)', () => {
+  it('a target at or under data-bsquare-private reads as empty (S2)', () => {
     html(`<div data-bsquare-private><p id="p">secret words</p></div>`);
-    expect(readText(el('#p'))).toBe('(private)');
-    expect(readText(el('[data-bsquare-private]'))).toBe('(private)');
+    expect(readText(el('#p'))).toBe('');
+    expect(readText(el('[data-bsquare-private]'))).toBe('');
   });
 
   it('a field target still reads through the privacy rules', () => {
@@ -451,5 +451,117 @@ describe('image inputs', () => {
   it('are listed as buttons labelled by alt', () => {
     html(`<input type="image" alt="Go" src="go.png">`);
     expect(buildOutline().items.map((i) => [i.kind, i.label])).toEqual([['button', 'Go']]);
+  });
+});
+
+// --- fix round 2: one private scope -----------------------------------------------
+
+describe('S1: outline inside a private scope', () => {
+  it('lists only controls by name; no headings, no bare regions', () => {
+    html(`
+      <section data-bsquare-private>
+        <h2>Account #4111-2222 — Balance $98,765</h2>
+        <div data-bsquare>SSN: 123-45-6789</div>
+        <div data-bsquare="Summary">Balance $98,765</div>
+        <h3 data-bsquare="Totals">Total $1</h3>
+        <button>Pay</button><a href="#s">Statement</a>
+        <label for="c">Card</label><input id="c" value="4111">
+      </section>
+      <h2 data-bsquare-private>Recovery Key: ABCD-1234</h2>
+      <button>Public</button>
+    `);
+    const { text, items } = buildOutline();
+    for (const s of ['4111', '98,765', '123-45', 'ABCD-1234', 'Total $1']) expect(text).not.toContain(s);
+    expect(items.map((i) => [i.kind, i.label])).toEqual([
+      ['region', 'Summary'],
+      ['region', 'Totals'],
+      ['button', 'Pay'],
+      ['link', 'Statement'],
+      ['field', 'Card'],
+      ['button', 'Public'],
+    ]);
+    expect(text).toContain('field(text) "Card" (private)');
+  });
+
+  it('describeElement on a non-control in a private scope gives its data-bsquare name or (private)', () => {
+    html(`
+      <h2 id="h" data-bsquare-private>Recovery Key: ABCD-1234</h2>
+      <div data-bsquare-private><p id="p">secret</p><div id="n" data-bsquare="Notes">secret</div><button id="b">Pay</button></div>
+    `);
+    expect(describeElement(el('#h'))).toBe('(private)');
+    expect(describeElement(el('#p'))).toBe('(private)');
+    expect(describeElement(el('#n'))).toBe('Notes');
+    expect(describeElement(el('#b'))).toBe('Pay');
+  });
+
+  it('a private <label> does not name a control outside the private scope', () => {
+    html(`<label data-bsquare-private for="x">Private Label</label><input id="x" name="nick" value="ok">`);
+    const { text } = buildOutline();
+    expect(text).not.toContain('Private Label');
+    expect(text).toContain('field(text) "nick" value="ok"');
+  });
+
+  it('a private heading cannot be targeted by its text', () => {
+    html(`<div data-bsquare-private><h2>Secret plan</h2></div>`);
+    expect((resolveTarget('Secret plan') as any).error).toContain('No element matches');
+  });
+});
+
+describe('S3: select options in the outline', () => {
+  it('never lists hidden, ignored or private options of a public select', () => {
+    html(`
+      <select aria-label="Role">
+        <option value="u" selected>User</option>
+        <option value="adm" data-bsquare-ignore>Internal Admin</option>
+        <option value="sec" data-bsquare-private>Secret Tier</option>
+        <option value="hid" hidden>Hidden Tier</option>
+        <optgroup label="g" data-bsquare-ignore><option>Grouped Secret</option></optgroup>
+      </select>`);
+    const { text } = buildOutline();
+    expect(text).toContain('value="User" options: User');
+    for (const s of ['Internal Admin', 'Secret Tier', 'Hidden Tier', 'Grouped Secret']) expect(text).not.toContain(s);
+  });
+
+  it('shows a private select as (private), without options', () => {
+    html(`<div data-bsquare-private><select aria-label="Bank account"><option value="a1">Checking ****4829</option></select></div>`);
+    expect(buildOutline().text).toMatch(/field\(select\) "Bank account" \(private\)$/);
+  });
+});
+
+describe('S4: editable regions', () => {
+  it('builds the value from visible text only', () => {
+    html(`
+      <div contenteditable="true" aria-label="Notes">
+        Public
+        <span data-bsquare-ignore>IGNORED_SECRET</span>
+        <span data-bsquare-private>PRIVATE_PIN</span>
+        <span style="display:none">HIDDEN_PROMPT</span>
+        <span style="visibility:hidden">INVISIBLE</span>
+        <script>SCRIPT</script>
+      </div>`);
+    const { text } = buildOutline();
+    expect(text).toMatch(/field\(contenteditable\) "Notes" value="Public"$/);
+    expect(readText(el('[contenteditable]'))).toBe('Notes value="Public"');
+  });
+
+  it('never lists the descendants of an editing host as separate items', () => {
+    html(`
+      <div contenteditable="true" data-bsquare-private aria-label="Journal"><h1>My Secret Diagnosis</h1><a href="/doc">Confidential Report</a></div>
+      <div contenteditable="true" aria-label="Draft"><h2>Public heading</h2><div data-bsquare="Part">part</div></div>`);
+    const { items, text } = buildOutline();
+    expect(items.map((i) => i.label)).toEqual(['Journal', 'Draft']);
+    expect(text).toContain('"Journal" (private)');
+    expect(text).not.toContain('Diagnosis');
+    expect((resolveTarget('Part') as any).error).toContain('No element matches');
+  });
+});
+
+describe('S5: button-like inputs are not fields', () => {
+  it('readText returns only their label', () => {
+    html(`<input id="i" type="image" alt="Checkout" value="internal_cmd"><input id="s" type="submit" value="Pay now"><input id="r" type="reset"><input id="b" type="button" value="Go">`);
+    expect(readText(el('#i'))).toBe('Checkout');
+    expect(readText(el('#s'))).toBe('Pay now');
+    expect(readText(el('#r'))).toBe('Reset');
+    expect(readText(el('#b'))).toBe('Go');
   });
 });
