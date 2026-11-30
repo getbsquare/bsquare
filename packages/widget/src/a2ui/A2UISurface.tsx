@@ -118,9 +118,10 @@ export const A2UISurface: React.FC<A2UISurfaceProps> = ({ surface, onAction, onD
       case 'Column':
       case 'List': {
         const horizontal = c.component === 'Row' || (c.component === 'List' && c.direction === 'horizontal');
+        const kids = renderChildren(c.children, scope, depth, nextStack); // evaluated once
         if (c.component === 'List' && horizontal) {
           // Two or more items: a swipeable carousel with Previous/Next buttons.
-          const items = renderChildren(c.children, scope, depth, nextStack).filter(n => n != null);
+          const items = kids.filter(n => n != null);
           if (items.length > 1) return <A2UICarousel key={key} style={style} items={items} alignItems={FLEX_ALIGN[c.align] || 'stretch'} />;
         }
         return (
@@ -133,7 +134,7 @@ export const A2UISurface: React.FC<A2UISurfaceProps> = ({ surface, onAction, onD
               alignItems: FLEX_ALIGN[c.align] || 'stretch',
               overflowX: c.component === 'List' && horizontal ? 'auto' : undefined,
             }}>
-            {renderChildren(c.children, scope, depth, nextStack)}
+            {kids}
           </div>
         );
       }
