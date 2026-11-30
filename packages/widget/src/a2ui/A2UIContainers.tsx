@@ -103,6 +103,22 @@ export interface ModalProps {
   style?: React.CSSProperties;
 }
 
+/** Open dialogs, bottom to top. Only the top one handles keys and focus. */
+const openDialogs: HTMLElement[] = [];
+/** Key events already handled (the same event can reach the document and the shadow root). */
+const handledEvents = new WeakSet<Event>();
+/** True while a dialog moves focus, so no focusin handler re-enters another one. */
+let movingFocus = false;
+function moveFocus(el: HTMLElement) {
+  if (movingFocus) return;
+  movingFocus = true;
+  try {
+    el.focus();
+  } finally {
+    movingFocus = false;
+  }
+}
+
 /** Callback ref: React 18 has no `inert` prop, so set the attribute directly. */
 const makeInert = (el: HTMLElement | null) => el?.setAttribute('inert', '');
 
@@ -129,33 +145,47 @@ export const A2UIModal: React.FC<ModalProps> = ({ trigger, triggerIsButton, getL
     const overlay = overlayRef.current;
     const dialog = dialogRef.current;
     if (!open || !overlay || !dialog) return;
+    openDialogs.push(dialog);
+    const isTop = () => openDialogs[openDialogs.length - 1] === dialog;
 
-    // 1. Everything else in the panel is inert (remember what already was).
+    // 1. Everything outside this dialog is inert: the overlay's siblings at every level up to the
+    //    panel (or, without a panel, up to the surface). Elements that were already inert are left
+    //    alone, so closing restores exactly the previous state, also when dialogs nest.
+    const stopAt: Element | null = panel ?? overlay.closest('.a2ui-surface');
     const madeInert: Element[] = [];
-    for (const sib of Array.from(overlay.parentElement?.children ?? [])) {
-      if (sib === overlay || sib.hasAttribute('inert')) continue;
-      sib.setAttribute('inert', '');
-      madeInert.push(sib);
+    for (let node: Element = overlay; node.parentElement; node = node.parentElement) {
+      for (const sib of Array.from(node.parentElement.children)) {
+        if (sib === node || sib.hasAttribute('inert')) continue;
+        sib.setAttribute('inert', '');
+        madeInert.push(sib);
+      }
+      if (!stopAt || node.parentElement === stopAt) break;
     }
 
     const root = dialog.getRootNode() as Document | ShadowRoot;
+    const doc = dialog.ownerDocument;
     const focusIn = () => {
       const body = dialog.querySelector('.a2ui-modal-body');
-      ((body && tabbablesIn(body)[0]) || closeRef.current || dialog).focus();
+      moveFocus((body && tabbablesIn(body)[0]) || closeRef.current || dialog);
     };
 
-    // 2. Escape closes from anywhere in the root; Tab / Shift+Tab cycle inside the dialog.
+    // 2. Only the top dialog reacts. Escape closes it from anywhere: the dialog's root and the
+    //    owner document both listen (Chrome drops focus to document.body when the focused control
+    //    becomes disabled), and each event is handled once. Tab / Shift+Tab cycle inside it.
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!isTop() || handledEvents.has(e)) return;
       if (e.key === 'Escape') {
+        handledEvents.add(e);
         e.preventDefault();
         e.stopPropagation();
         setOpen(false);
         return;
       }
-      if (e.key !== 'Tab') return;
+      if (e.key !== 'Tab' || e.currentTarget !== root) return;
+      handledEvents.add(e);
       e.preventDefault();
       const items = tabbablesIn(dialog);
-      if (items.length === 0) return dialog.focus();
+      if (items.length === 0) return moveFocus(dialog);
       const active = root.activeElement;
       let i = items.indexOf(active as HTMLElement);
       if (i === -1 && active && isRadio(active) && active.name) {
@@ -163,26 +193,44 @@ export const A2UIModal: React.FC<ModalProps> = ({ trigger, triggerIsButton, getL
       }
       const n = items.length;
       const next = i === -1 ? (e.shiftKey ? n - 1 : 0) : (i + (e.shiftKey ? -1 : 1) + n) % n;
-      items[next].focus();
+      moveFocus(items[next]);
     };
-    // 3. Focus that lands outside (e.g. the chat input auto-focusing) is moved back in.
+    // 3. Focus that lands outside the top dialog (e.g. the chat input auto-focusing) is moved back.
     const onFocusIn = (e: Event) => {
+      if (!isTop() || movingFocus) return;
       if (e.target instanceof Node && !dialog.contains(e.target)) focusIn();
     };
+    // 4. The focused control became disabled or was removed: focus the dialog itself, so keys
+    //    (Escape, Tab) still reach it.
+    const observer = typeof MutationObserver === 'undefined' ? null : new MutationObserver(() => {
+      if (!isTop()) return;
+      const active = root.activeElement as HTMLElement | null;
+      const docActive = doc.activeElement;
+      const dropped = !docActive || docActive === doc.body
+        || (root !== doc && docActive === (root as ShadowRoot).host && !active);
+      if (dropped || (active && dialog.contains(active) && (active as HTMLButtonElement).disabled)) moveFocus(dialog);
+    });
+    observer?.observe(dialog, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled'] });
 
     root.addEventListener('keydown', onKeyDown as EventListener, true);
+    if (root !== doc) doc.addEventListener('keydown', onKeyDown as EventListener, true);
     root.addEventListener('focusin', onFocusIn, true);
     focusIn();
 
     return () => {
+      const at = openDialogs.indexOf(dialog);
+      if (at !== -1) openDialogs.splice(at, 1);
+      observer?.disconnect();
       root.removeEventListener('keydown', onKeyDown as EventListener, true);
+      if (root !== doc) doc.removeEventListener('keydown', onKeyDown as EventListener, true);
       root.removeEventListener('focusin', onFocusIn, true);
       for (const el of madeInert) el.removeAttribute('inert');
-      // Back to the trigger (skipped on unmount: the wrapper is gone by then).
+      // Back to the trigger (skipped on unmount: the wrapper is gone by then). For a nested
+      // dialog that trigger is inside the dialog below, which is now the top one.
       const w = wrapperRef.current;
       if (w?.isConnected) {
         const target = triggerIsButtonRef.current ? w.querySelector<HTMLElement>('button') : w;
-        target?.focus();
+        if (target) moveFocus(target);
       }
     };
   }, [open]);
