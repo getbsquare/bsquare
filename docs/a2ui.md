@@ -101,20 +101,84 @@ pass `send_data_model=True` to `render_surface`.
 | `text(id, value, variant=)`                           | `variant`: `h1`–`h5`, `caption`, `body`                                      |
 | `image(id, url, description=, fit=, variant=)`        | only `http(s)`, `data:image` and relative URLs are loaded                    |
 | `row` / `column(id, children, justify=, align=)`      | `justify`: `start`, `center`, `end`, `spaceBetween`, `spaceAround`, `spaceEvenly` |
-| `list_(id, children, direction=)`                     | `direction`: `vertical` or `horizontal`                                      |
+| `list_(id, children, direction=, align=)`             | `direction`: `vertical` or `horizontal` (a carousel, see below). `align`: `start`, `center`, `end`, `stretch` |
 | `card(id, child)`                                     | a bordered box around one child                                              |
 | `divider(id, axis=)`                                  | horizontal or vertical rule                                                  |
+| `tabs(id, [(title, child), ...])`                     | one tab per child; the first tab starts active                               |
+| `modal(id, trigger, content)`                         | the `trigger` component opens `content` in a dialog over the chat            |
 | `button(id, child, action, context=, variant=)`       | `variant`: `default`, `primary`, `borderless`                                |
 | `text_field(id, label, value_path, variant=)`         | `variant`: `shortText`, `longText`, `number`, `obscured`                     |
 | `checkbox(id, label, value_path)`                     | boolean bound to `value_path`                                                |
+| `choice_picker(id, label, [(label, value), ...], value_path, variant=, display_style=)` | `value_path` holds a list of the chosen values. `variant`: `mutuallyExclusive` (default) or `multipleSelection`. `display_style`: `checkbox` (default) or `chips` |
+| `slider(id, label, value_path, max=, min=)`           | number bound to `value_path`; `min` defaults to 0                            |
+| `date_time_input(id, label, value_path, date=, time=, min=, max=)` | ISO 8601 string bound to `value_path`. `date=True, time=False` by default |
 | `chart(id, spec)`                                     | BSquare extension: bar or line chart, see [CHART_SPEC.md](../packages/widget/CHART_SPEC.md) |
+| `rating(id, value, max=, count=)`                     | BSquare extension: read-only stars with half-star precision. `max` defaults to 5; `count` is shown as `(128)` |
+| `stepper(id, value_path, label=, min=, max=, step=)`  | BSquare extension: − and + buttons around a bound number. `min` and `step` default to 1 |
 
 `children` can be a list of ids or a `template(...)`. Any text value can be a
 literal, `bind(...)` or `fmt(...)`. Unknown components and unsafe image URLs
 are skipped rather than breaking the card.
 
-**Not implemented yet:** Tabs, Modal, ChoicePicker, Slider, DateTimeInput,
-Video, AudioPlayer, input validation (`checks`), themes and custom catalogs.
+Inputs (`text_field`, `checkbox`, `choice_picker`, `slider`, `date_time_input`,
+`stepper`) write to the data model only when their value is a binding. With a
+literal value they are read-only. Values of the wrong type or out of range are
+clamped or ignored: a slider value above `max` shows `max`, and a date that
+isn't ISO 8601 shows an empty field.
+
+`date_time_input` shows the date and time as written and ignores a time zone
+suffix. It writes back what the browser's picker returns: `2026-12-01`,
+`14:30` or `2026-12-01T14:30`.
+
+### Carousel
+
+A horizontal `list_` with two or more children is a carousel. It shows most of
+one item and a peek of the next, scrolls with a swipe or with the Previous and
+Next buttons, and snaps to each item. With zero or one child it's a plain row.
+
+### Modal
+
+The trigger is usually a button. Opening the dialog replaces the button's own
+action, so the click doesn't reach the agent. The dialog covers the chat panel,
+not the page. It closes with its close button, Escape, or a click outside it.
+
+### Example: a product carousel
+
+Each card has a rating, a quantity stepper and an Add to cart button that sends
+the chosen quantity:
+
+```python
+PRODUCT_CAROUSEL = [
+    a2ui.list_("root", a2ui.template("/products", "card"), direction="horizontal"),
+    a2ui.card("card", "body"),
+    a2ui.column("body", ["img", "name", "stars", "buy"]),
+    a2ui.image("img", a2ui.bind("image"), description=a2ui.bind("name")),
+    a2ui.text("name", a2ui.fmt("${name} · ${price}"), variant="h5"),
+    a2ui.rating("stars", a2ui.bind("rating"), count=a2ui.bind("reviews")),
+    a2ui.row("buy", ["qty", "add"], justify="spaceBetween", align="center"),
+    a2ui.stepper("qty", "qty", max=9),
+    a2ui.button("add", "add_label", "add_to_cart", variant="primary",
+                context={"product": a2ui.bind("name"), "quantity": a2ui.bind("qty")}),
+    a2ui.text("add_label", "Add to cart"),
+]
+
+
+@agent.tool_plain
+def show_products(category: str = ""):
+    """Show products as a swipeable carousel with ratings and quantities."""
+    items = [p for p in PRODUCTS if not category or p["category"] == category]
+    data = {"products": [{**p, "price": f"${p['price']}", "qty": 1} for p in items]}
+    return a2ui.render_surface(f"Showed {len(items)} products", PRODUCT_CAROUSEL, data)
+```
+
+`stepper("qty", "qty")` uses a relative path, so each card keeps its own
+quantity in its own item (`/products/0/qty`, `/products/1/qty`, ...). The
+button's `bind("qty")` is resolved on click, so `add_to_cart` gets the current
+value, for example `{"product": "Trail Stove", "quantity": 2}`. Give each item
+a starting `qty`; without one the stepper shows `min` but the button sends nothing.
+
+**Not implemented yet:** Video, AudioPlayer, input validation (`checks`),
+themes, custom catalogs and ChoicePicker `filterable` (accepted and ignored).
 
 ## Tips
 

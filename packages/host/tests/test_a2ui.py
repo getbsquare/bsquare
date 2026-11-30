@@ -69,3 +69,98 @@ def test_render_surface_generates_unique_ids():
     a = a2ui.render_surface("x", _surface()).metadata[0].value[0]["createSurface"]["surfaceId"]
     b = a2ui.render_surface("x", _surface()).metadata[0].value[0]["createSurface"]["surfaceId"]
     assert a != b
+
+
+def test_container_helpers_match_the_catalog():
+    assert a2ui.tabs("t", [("Specs", "specs"), (a2ui.bind("/t2"), "reviews")]) == {
+        "id": "t",
+        "component": "Tabs",
+        "tabs": [{"title": "Specs", "child": "specs"}, {"title": {"path": "/t2"}, "child": "reviews"}],
+    }
+    assert a2ui.modal("m", "open", "body") == {"id": "m", "component": "Modal", "trigger": "open", "content": "body"}
+    assert a2ui.list_("l", ["a", "b"], direction="horizontal", align="center") == {
+        "id": "l",
+        "component": "List",
+        "children": ["a", "b"],
+        "direction": "horizontal",
+        "align": "center",
+    }
+    assert a2ui.list_("l", a2ui.template("/p", "card")) == {
+        "id": "l",
+        "component": "List",
+        "children": {"path": "/p", "componentId": "card"},
+    }
+
+
+def test_input_helpers_match_the_catalog():
+    assert a2ui.choice_picker("c", "Size", [("Small", "s"), ("Large", "l")], "/size") == {
+        "id": "c",
+        "component": "ChoicePicker",
+        "label": "Size",
+        "options": [{"label": "Small", "value": "s"}, {"label": "Large", "value": "l"}],
+        "value": {"path": "/size"},
+    }
+    assert a2ui.choice_picker(
+        "c", "Extras", [("Gift wrap", "gift")], "/x", variant="multipleSelection", display_style="chips"
+    ) == {
+        "id": "c",
+        "component": "ChoicePicker",
+        "label": "Extras",
+        "options": [{"label": "Gift wrap", "value": "gift"}],
+        "value": {"path": "/x"},
+        "variant": "multipleSelection",
+        "displayStyle": "chips",
+    }
+    assert a2ui.slider("s", "Budget", "/budget", max=500) == {
+        "id": "s",
+        "component": "Slider",
+        "label": "Budget",
+        "value": {"path": "/budget"},
+        "max": 500,
+    }
+    assert a2ui.slider("s", "Budget", "/budget", max=500, min=50)["min"] == 50
+    assert a2ui.date_time_input("d", "Check-in", "/date") == {
+        "id": "d",
+        "component": "DateTimeInput",
+        "label": "Check-in",
+        "value": {"path": "/date"},
+        "enableDate": True,
+    }
+    assert a2ui.date_time_input("d", "At", "/at", time=True, min="2026-12-01T09:00", max="2026-12-24T18:00") == {
+        "id": "d",
+        "component": "DateTimeInput",
+        "label": "At",
+        "value": {"path": "/at"},
+        "enableDate": True,
+        "enableTime": True,
+        "min": "2026-12-01T09:00",
+        "max": "2026-12-24T18:00",
+    }
+    assert a2ui.date_time_input("d", "Time", "/t", date=False, time=True) == {
+        "id": "d",
+        "component": "DateTimeInput",
+        "label": "Time",
+        "value": {"path": "/t"},
+        "enableTime": True,
+    }
+
+
+def test_extension_helpers():
+    assert a2ui.rating("r", a2ui.bind("rating")) == {"id": "r", "component": "Rating", "value": {"path": "rating"}}
+    assert a2ui.rating("r", 4.5, max=10, count=a2ui.bind("reviews")) == {
+        "id": "r",
+        "component": "Rating",
+        "value": 4.5,
+        "max": 10,
+        "count": {"path": "reviews"},
+    }
+    assert a2ui.stepper("q", "qty") == {"id": "q", "component": "Stepper", "value": {"path": "qty"}}
+    assert a2ui.stepper("q", "qty", label="Quantity", min=0, max=9, step=1) == {
+        "id": "q",
+        "component": "Stepper",
+        "value": {"path": "qty"},
+        "label": "Quantity",
+        "min": 0,
+        "max": 9,
+        "step": 1,
+    }

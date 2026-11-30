@@ -153,8 +153,10 @@ ring only. Turn it off with `agentCursor: false`.
 ## Interactive cards (A2UI)
 
 Backend tools can render [A2UI v0.9.1](https://a2ui.org/specification/v0.9.1-a2ui/)
-surfaces in the chat: cards, rows and columns of text, images, buttons, text
-fields and checkboxes, plus a bar or line `Chart`. On the backend, return
+surfaces in the chat: cards, rows and columns of text, images, buttons, tabs,
+dialogs, carousels, and inputs (text fields, checkboxes, choice pickers,
+sliders, date and time pickers). BSquare adds a bar or line `Chart`, a star
+`Rating` and a quantity `Stepper`. On the backend, return
 `a2ui.render_surface(...)` from a tool (see `getbsquare`).
 
 When a user clicks a card button:

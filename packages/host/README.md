@@ -197,7 +197,8 @@ def show_products(category: str = ""):
 - **Other clicks:** they reach the agent as a message starting with `A2UI action:`. Add `a2ui.A2UI_SYSTEM_PROMPT` to your instructions so the model knows how to handle them. `a2ui.parse_action(text)` decodes them.
 
 **Helpers:**
-- Components: `text`, `image`, `row`, `column`, `list_`, `card`, `divider`, `button`, `text_field`, `checkbox`, `chart`
+- Components: `text`, `image`, `row`, `column`, `list_` (horizontal is a carousel), `card`, `divider`, `tabs`, `modal`, `button`, `text_field`, `checkbox`, `choice_picker`, `slider`, `date_time_input`
+- BSquare extensions: `chart`, `rating` (read-only stars), `stepper` (− and + around a number)
 - Values: `bind(path)` for a data binding, `fmt(template)` for `formatString`, `template(path, component_id)` for repeating lists
 - Lower level: `surface_messages()` and `a2ui_event()`
 
