@@ -219,3 +219,47 @@ def test_end_to_end_with_a_real_agent_and_the_result_endpoint():
     )
     result = agent.run_sync("go", deps=Deps(AgentState()))
     assert result.output == 'Clicked "Search".'
+
+
+# --- fix round 1 ------------------------------------------------------------------
+
+
+def test_default_timeout_is_ten_seconds(monkeypatch):
+    """R9: a batch of page actions runs one after another in the browser, with a cursor glide
+    each, while all their timeouts start together; 10 s leaves room for that."""
+    from bsquare_host import page_tools as pt
+
+    seen = []
+    real = pt.host_action_proxy
+
+    def spy(*args, **kwargs):
+        seen.append(kwargs.get("timeout"))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(pt, "host_action_proxy", spy)
+    pt.register(RecordingAgent())
+    assert seen == [10.0, 10.0, 10.0]
+    seen.clear()
+    pt.register(RecordingAgent(), ["click_element"], timeout=3.0)
+    assert seen == [3.0]
+
+
+async def test_read_page_truncation_hint_does_not_suggest_scrolling():
+    """R11: the outline is in document order whatever the scroll position."""
+    out = await call(
+        "read_page",
+        _result(result={"url": "u", "title": "T", "outline": '[e1] link "a"\n[e2] link "b"', "truncated": True}),
+        params={},
+    )
+    assert out.endswith("The list was cut off after 2 items. Call read_page with a target to read one section.")
+    assert "scroll" not in out.lower()
+
+
+def test_nothing_tells_the_model_to_pass_a_selector():
+    """R1: targets are refs, data-bsquare names or labels, never CSS selectors."""
+    agent = RecordingAgent()
+    register(agent, PAGE_TOOL_NAMES)
+    texts = [PAGE_TOOLS_SYSTEM_PROMPT] + [(fn.__doc__ or "") for fn in agent.tools.values()]
+    for text in texts:
+        assert "selector" not in text.lower()
+        assert "css" not in text.lower()
