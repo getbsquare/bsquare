@@ -109,7 +109,7 @@ pass `send_data_model=True` to `render_surface`.
 | `button(id, child, action, context=, variant=)`       | `variant`: `default`, `primary`, `borderless`                                |
 | `text_field(id, label, value_path, variant=)`         | `variant`: `shortText`, `longText`, `number`, `obscured`                     |
 | `checkbox(id, label, value_path)`                     | boolean bound to `value_path`                                                |
-| `choice_picker(id, label, [(label, value), ...], value_path, variant=, display_style=)` | `value_path` holds a list of the chosen values. `variant`: `mutuallyExclusive` (default) or `multipleSelection`. `display_style`: `checkbox` (default) or `chips` |
+| `choice_picker(id, label, [(label, value), ...], value_path, variant=, display_style=)` | `value_path` holds a list of the chosen values; option values are sent as strings. `variant`: `mutuallyExclusive` (default) or `multipleSelection`. `display_style`: `checkbox` (default) or `chips`. At most 100 options are shown, and a repeated value is dropped |
 | `slider(id, label, value_path, max=, min=, step=)`    | number bound to `value_path`; `min` defaults to 0. `step` is a BSquare extension; without it the step is 1 for whole-number ranges and 1/100 of the range otherwise |
 | `date_time_input(id, label, value_path, date=, time=, min=, max=)` | ISO 8601 string bound to `value_path`. `date=True, time=False` by default |
 | `chart(id, spec)`                                     | BSquare extension: bar or line chart, see [CHART_SPEC.md](../packages/widget/CHART_SPEC.md) |

@@ -162,14 +162,16 @@ def choice_picker(
 ) -> Component:
     """Pick one or more options. ``options`` is a list of ``(label, value)``.
 
-    ``value_path`` holds a list of the chosen values. ``variant``: mutuallyExclusive
-    (default) or multipleSelection. ``display_style``: checkbox (default) or chips.
+    ``value_path`` holds a list of the chosen values. Option values are sent as strings,
+    as the catalog requires. ``variant``: mutuallyExclusive (default) or
+    multipleSelection. ``display_style``: checkbox (default) or chips. The widget shows
+    at most 100 options and drops repeated values.
     """
     return _c(
         id,
         "ChoicePicker",
         label=label,
-        options=[{"label": lbl, "value": value} for lbl, value in options],
+        options=[{"label": lbl, "value": str(value)} for lbl, value in options],
         value=bind(value_path),
         variant=variant,
         displayStyle=display_style,
