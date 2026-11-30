@@ -28,7 +28,7 @@ import { mountAgent } from "bsquare-widget";
 With a plain script tag (the bundle sets `window.BSquare`):
 
 ```html
-<script src="https://unpkg.com/bsquare-widget@0.2/dist/bsquare-widget.global.js"></script>
+<script src="https://unpkg.com/bsquare-widget@0.3/dist/bsquare-widget.global.js"></script>
 ```
 
 React is bundled in, so there are no peer dependencies.
@@ -36,7 +36,7 @@ React is bundled in, so there are no peer dependencies.
 ## Quick start
 
 ```html
-<script src="https://unpkg.com/bsquare-widget@0.2/dist/bsquare-widget.global.js"></script>
+<script src="https://unpkg.com/bsquare-widget@0.3/dist/bsquare-widget.global.js"></script>
 <script>
   BSquare.mountAgent({
     apiUrl: "https://your-backend.example.com",

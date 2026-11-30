@@ -12,7 +12,7 @@ notes for deploying on Coolify.
 
 Pick one:
 
-- **CDN:** `<script src="https://unpkg.com/bsquare-widget@0.2/dist/bsquare-widget.global.js"></script>`
+- **CDN:** `<script src="https://unpkg.com/bsquare-widget@0.3/dist/bsquare-widget.global.js"></script>`
 - **Self-hosted:** copy `node_modules/bsquare-widget/dist/bsquare-widget.global.js` next to your pages. The examples do this in their web `Dockerfile`.
 - **Bundled:** `import { mountAgent } from "bsquare-widget"` in your app.
 

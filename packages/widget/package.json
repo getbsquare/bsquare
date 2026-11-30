@@ -1,6 +1,6 @@
 {
   "name": "bsquare-widget",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Injectable AI chat widget with host-action support for AG-UI / PydanticAI backends",
   "repository": {
     "type": "git",
