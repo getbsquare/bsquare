@@ -35,6 +35,9 @@ export interface BSquareAssistantConfig {
   toolDisplay?: 'minimal' | 'detailed';
   toolLabel?: string | ((toolName: string) => string);
   suggestions?: string[];
+  /** A2UI button clicks whose action name matches a host action: run it on the page
+   *  right away ('direct', default) or ask the agent to do it ('agent'). */
+  uiActions?: 'direct' | 'agent';
   onHostMessage?: (data: any) => void;
   hostActions?: HostAction[];
   hostMessageHandlers?: HostMessageHandler[];
@@ -123,6 +126,7 @@ class BSquareAssistant {
           toolDisplay: this.config.toolDisplay,
           toolLabel: this.config.toolLabel,
           suggestions: this.config.suggestions,
+          uiActions: this.config.uiActions,
           onWidgetEvent: (type: string, data: any) => this.sendToHost(type, data),
           hostActions: this.getHostActionsForAgent(),
           onExecuteHostAction: (actionName: string, params: any) => this.executeHostAction(actionName, params),

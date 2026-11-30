@@ -205,8 +205,10 @@ export function isSafeUrl(url: unknown, { allowData = true }: { allowData?: bool
 }
 
 /** The user-message text sent to the agent when a surface action fires. */
-export function formatActionMessage(action: A2UIAction, dataModel?: any): string {
+export function formatActionMessage(action: A2UIAction, dataModel?: any, performed?: { result: any }): string {
   const payload: any = { version: A2UI_VERSION, action };
   if (dataModel !== undefined) payload.dataModel = dataModel;
+  // Already carried out on the page by the widget; the agent should not repeat it.
+  if (performed) payload.performed = performed;
   return `${A2UI_ACTION_PREFIX} ${JSON.stringify(payload)}`;
 }
