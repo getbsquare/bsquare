@@ -2,6 +2,7 @@
 // Unknown components render nothing; missing child ids are tolerated (streaming).
 import React from 'react';
 import InlineChart from '../components/InlineChart';
+import { A2UIChoicePicker, A2UIDateTimeInput, A2UISlider, dateTimeKind, normalizeOptions, toStringList } from './A2UIInputs';
 import {
   A2UIAction,
   A2UIComponent,
@@ -55,6 +56,17 @@ export const A2UISurface: React.FC<A2UISurfaceProps> = ({ surface, onAction, onD
       return items.map((_, i) => render(children.componentId, `${listPath}/${i}`, depth + 1, stack));
     }
     return [];
+  };
+
+  // Write-back callback for a bound value; undefined for a literal (the control is then read-only).
+  const writerFor = (value: any, scope?: string): ((v: any) => void) | undefined => {
+    if (!isBinding(value)) return undefined;
+    const path = absolutePath(value.path, scope);
+    return v => onDataChange?.(surfaceId, path, v);
+  };
+  const str = (v: any, scope?: string): string | undefined => {
+    const r = dyn(v, scope);
+    return r == null ? undefined : String(r);
   };
 
   const runAction = (c: A2UIComponent, scope?: string) => {
@@ -155,6 +167,23 @@ export const A2UISurface: React.FC<A2UISurfaceProps> = ({ surface, onAction, onD
           </label>
         );
       }
+      case 'ChoicePicker':
+        return (
+          <A2UIChoicePicker key={key} style={style} label={str(c.label, scope)}
+            options={normalizeOptions(c.options, v => dyn(v, scope))} value={toStringList(dyn(c.value, scope))}
+            multiple={c.variant === 'multipleSelection'} chips={c.displayStyle === 'chips'}
+            onChange={writerFor(c.value, scope)} />
+        );
+      case 'Slider':
+        return (
+          <A2UISlider key={key} style={style} label={str(c.label, scope)} min={dyn(c.min, scope)} max={dyn(c.max, scope)}
+            value={dyn(c.value, scope)} onChange={writerFor(c.value, scope)} />
+        );
+      case 'DateTimeInput':
+        return (
+          <A2UIDateTimeInput key={key} style={style} label={str(c.label, scope)} kind={dateTimeKind(c.enableDate, c.enableTime)}
+            value={dyn(c.value, scope)} min={dyn(c.min, scope)} max={dyn(c.max, scope)} onChange={writerFor(c.value, scope)} />
+        );
       // BSquare extension: inline bar/line chart (see CHART_SPEC.md).
       case 'Chart': {
         const spec = isBinding(c.spec) ? dyn(c.spec, scope) : c.spec;
