@@ -3,7 +3,7 @@
  * Registered as ordinary host actions when `pageActions` is set.
  */
 import type { HostAction } from '../inject-entry';
-import { buildOutline, describeElement, readText, resolveTarget } from './outline';
+import { buildOutline, describeElement, isEditableHost, readText, resolveTarget } from './outline';
 
 export const PAGE_ACTION_NAMES = [
   'read_page',
@@ -48,16 +48,99 @@ function scrollIntoViewSafe(el: Element): void {
   }
 }
 
-function nativeSet(el: Element, value: string): void {
+function valueDescriptor(el: Element): PropertyDescriptor | undefined {
   const proto =
     el instanceof HTMLTextAreaElement
       ? HTMLTextAreaElement.prototype
       : el instanceof HTMLSelectElement
         ? HTMLSelectElement.prototype
         : HTMLInputElement.prototype;
-  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+  return Object.getOwnPropertyDescriptor(proto, 'value');
+}
+
+/** Set through the native setter, so React/Vue wrappers on the element don't swallow it. */
+function nativeSet(el: Element, value: string): void {
+  const setter = valueDescriptor(el)?.set;
   if (setter) setter.call(el, value);
   else (el as HTMLInputElement).value = value;
+}
+
+/** Read through the native getter: what the control really holds. */
+function nativeGet(el: Element): string {
+  const getter = valueDescriptor(el)?.get;
+  return String(getter ? getter.call(el) : (el as HTMLInputElement).value ?? '');
+}
+
+/** Disabled directly, by a <fieldset disabled>, or by aria-disabled. */
+function isDisabled(el: Element): boolean {
+  if (el.getAttribute('aria-disabled') === 'true') return true;
+  try {
+    if (el.matches(':disabled')) return true;
+  } catch {
+    /* very old engines */
+  }
+  return !!(el as HTMLButtonElement).disabled;
+}
+
+function optionUsable(o: HTMLOptionElement): boolean {
+  if (o.disabled) return false;
+  const group = o.parentElement;
+  return !(group instanceof HTMLOptGroupElement && group.disabled);
+}
+
+const NOT_FILLABLE_INPUTS = new Set(['submit', 'button', 'reset', 'image']);
+
+function formatHint(el: Element, type: string): string {
+  switch (type) {
+    case 'date':
+      return ' Use YYYY-MM-DD.';
+    case 'time':
+      return ' Use HH:MM (24-hour).';
+    case 'datetime-local':
+      return ' Use YYYY-MM-DDTHH:MM.';
+    case 'number':
+      return ' Use a number.';
+    case 'range':
+      return ` Use a number from ${el.getAttribute('min') || '0'} to ${el.getAttribute('max') || '100'}.`;
+    case 'color':
+      return ' Use a hex colour like #3366ff.';
+    default:
+      return '';
+  }
+}
+
+function sameInstant(a: string, b: string): boolean {
+  const ta = Date.parse(a);
+  return !Number.isNaN(ta) && ta === Date.parse(b);
+}
+
+/** Whether the control kept the value, allowing for the browser's own normalisation. */
+function accepted(el: Element, type: string, wanted: string, actual: string): boolean {
+  const base = (s: string) => s.replace(/\r\n?/g, '\n').trim();
+  let w = base(wanted);
+  const a = base(actual);
+  if (el.tagName === 'INPUT') w = w.replace(/\n/g, ''); // single-line inputs drop line breaks
+  if (w === a) return true;
+  if (a === '') return false;
+  switch (type) {
+    case 'number':
+    case 'range':
+      return w !== '' && Number(a) === Number(w);
+    case 'color':
+      return a.toLowerCase() === w.toLowerCase();
+    case 'email':
+      return a.replace(/\s+/g, '') === w.replace(/\s+/g, '');
+    case 'datetime-local':
+      return sameInstant(w.replace(' ', 'T'), a);
+    case 'time':
+      return sameInstant(`1970-01-01T${w}`, `1970-01-01T${a}`);
+    default:
+      return false;
+  }
+}
+
+function rejected(label: string, value: unknown, hint = ''): Error {
+  return new Error(`The field "${label}" did not accept "${String(value)}".${hint}`);
 }
 
 function fireInputAndChange(el: Element): void {
@@ -66,8 +149,10 @@ function fireInputAndChange(el: Element): void {
 }
 
 function parseBool(value: unknown): boolean | null {
-  if (value === true || value === 'true' || value === 'on') return true;
-  if (value === false || value === 'false' || value === 'off') return false;
+  if (typeof value === 'boolean') return value;
+  const v = String(value ?? '').trim().toLowerCase();
+  if (v === 'true' || v === 'on') return true;
+  if (v === 'false' || v === 'off') return false;
   return null;
 }
 
@@ -100,8 +185,8 @@ export function createPageActions(config: PageActionsConfig, deps: PageActionDep
     return t;
   };
 
-  const resolveOrThrow = (params: any): Element => {
-    const found = resolveTarget(needTarget(params), { root: getRoot() });
+  const resolveOrThrow = (params: any, root: Element | undefined): Element => {
+    const found = resolveTarget(needTarget(params), { root });
     if ('error' in found) throw new Error(found.error);
     return found.element;
   };
@@ -123,7 +208,7 @@ export function createPageActions(config: PageActionsConfig, deps: PageActionDep
     return fn(params);
   };
 
-  const defs: Record<PageActionName, Omit<HostAction, 'name' | 'handler'> & { run: (params: any) => any }> = {
+  const defs: Record<PageActionName, Omit<HostAction, 'name' | 'handler' | 'target'> & { run: (params: any) => any }> = {
     read_page: {
       description:
         'Read the current page. Without a target, returns an outline of its headings, links, buttons and fields, each with a short ref. With a target, returns that element\'s text.',
@@ -133,14 +218,13 @@ export function createPageActions(config: PageActionsConfig, deps: PageActionDep
           description: 'Optional. A ref from the outline or an element label, to read just that element.',
         },
       },
-      target: hook,
       run: (params) => {
+        const root = getRoot();
         const hasTarget = typeof params?.target === 'string' && params.target.trim();
         if (hasTarget) {
-          const el = resolveOrThrow(params);
-          return { target: describeElement(el), text: readText(el) };
+          const el = resolveOrThrow(params, root);
+          return { target: describeElement(el, root), text: readText(el, 2000, root) };
         }
-        const root = getRoot();
         const outline = buildOutline({ root });
         return {
           url: location.href,
@@ -153,22 +237,22 @@ export function createPageActions(config: PageActionsConfig, deps: PageActionDep
     highlight_element: {
       description: 'Scroll an element into view and draw attention to it on the page.',
       parameters: { target: targetParam('The element to highlight') },
-      target: hook,
       run: (params) => {
-        const el = resolveOrThrow(params);
+        const root = getRoot();
+        const el = resolveOrThrow(params, root);
         scrollIntoViewSafe(el);
         deps.highlight?.(el);
-        return { highlighted: describeElement(el) };
+        return { highlighted: describeElement(el, root) };
       },
     },
     scroll_to_element: {
       description: 'Scroll an element into view.',
       parameters: { target: targetParam('The element to scroll to') },
-      target: hook,
       run: (params) => {
-        const el = resolveOrThrow(params);
+        const root = getRoot();
+        const el = resolveOrThrow(params, root);
         scrollIntoViewSafe(el);
-        return { scrolled_to: describeElement(el) };
+        return { scrolled_to: describeElement(el, root) };
       },
     },
     fill_field: {
@@ -181,29 +265,33 @@ export function createPageActions(config: PageActionsConfig, deps: PageActionDep
           required: true,
         },
       },
-      target: hook,
       run: (params) => {
-        const el = resolveOrThrow(params);
-        const label = describeElement(el);
+        const root = getRoot();
+        const el = resolveOrThrow(params, root);
+        const label = describeElement(el, root);
         const value = params?.value;
         if (value === undefined || value === null) throw new Error('value is required');
-        const editable = el.getAttribute('contenteditable');
-        const isEditable = editable !== null && editable !== 'false';
+        const editable = isEditableHost(el);
         const tag = el.tagName;
-        if (!isEditable && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
-          throw new Error(`"${label}" is not a field and can't be filled`);
-        }
-        if (isEditable && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+        const isControl = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+        if (!editable && !isControl) throw new Error(`"${label}" is not a field and can't be filled`);
+
+        if (editable) {
+          if (isDisabled(el)) throw new Error(`"${label}" is disabled`);
           el.textContent = String(value);
           el.dispatchEvent(new Event('input', { bubbles: true }));
-          return { filled: label, value: String(value) };
+          const now = el.textContent ?? '';
+          if (!accepted(el, 'contenteditable', String(value), now)) throw rejected(label, value);
+          return { filled: label, value: now };
         }
+
         const control = el as HTMLInputElement;
         const type = tag === 'INPUT' ? (el.getAttribute('type') || 'text').toLowerCase() : tag.toLowerCase();
         if (type === 'password') throw new Error("Password fields can't be filled by the agent");
         if (type === 'file') throw new Error(`"${label}" is a file field and can't be filled by the agent`);
         if (type === 'hidden') throw new Error(`"${label}" is a hidden field and can't be filled`);
-        if (control.disabled) throw new Error(`"${label}" is disabled`);
+        if (NOT_FILLABLE_INPUTS.has(type)) throw new Error(`"${label}" is not a field and can't be filled`);
+        if (isDisabled(el)) throw new Error(`"${label}" is disabled`);
         if (tag !== 'SELECT' && control.readOnly) throw new Error(`"${label}" is read-only`);
 
         if (type === 'checkbox' || type === 'radio') {
@@ -217,13 +305,14 @@ export function createPageActions(config: PageActionsConfig, deps: PageActionDep
               fireInputAndChange(el);
             }
           }
-          return { filled: label, value: String(value) };
+          if (control.checked !== want) throw rejected(label, value);
+          return { filled: label, value: String(control.checked) };
         }
 
         if (tag === 'SELECT') {
           const sel = el as unknown as HTMLSelectElement;
           const wanted = String(value).trim().toLowerCase();
-          const options = Array.from(sel.options);
+          const options = Array.from(sel.options).filter(optionUsable);
           const match =
             options.find((o) => o.value.toLowerCase() === wanted) ||
             options.find((o) => (o.label || o.textContent || '').trim().toLowerCase() === wanted);
@@ -233,24 +322,26 @@ export function createPageActions(config: PageActionsConfig, deps: PageActionDep
           }
           nativeSet(el, match.value);
           fireInputAndChange(el);
-          return { filled: label, value: match.value };
+          const now = nativeGet(el);
+          if (now !== match.value) throw rejected(label, value);
+          return { filled: label, value: now };
         }
 
         nativeSet(el, String(value));
         fireInputAndChange(el);
-        return { filled: label, value: String(value) };
+        const now = nativeGet(el);
+        if (!accepted(el, type, String(value), now)) throw rejected(label, value, formatHint(el, type));
+        return { filled: label, value: now };
       },
     },
     click_element: {
       description: 'Click a button, link or other clickable element on the page.',
       parameters: { target: targetParam('The element to click') },
-      target: hook,
       run: (params) => {
-        const el = resolveOrThrow(params);
-        const label = describeElement(el);
-        if ((el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') {
-          throw new Error(`"${label}" is disabled`);
-        }
+        const root = getRoot();
+        const el = resolveOrThrow(params, root);
+        const label = describeElement(el, root);
+        if (isDisabled(el)) throw new Error(`"${label}" is disabled`);
         if (typeof (el as HTMLElement).click === 'function') (el as HTMLElement).click();
         else el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
         return { clicked: label };
@@ -260,6 +351,9 @@ export function createPageActions(config: PageActionsConfig, deps: PageActionDep
 
   return PAGE_ACTION_NAMES.map((name) => {
     const { run, ...meta } = defs[name];
-    return { name, ...meta, handler: guarded(name, run) };
+    const action: HostAction = { name, ...meta, handler: guarded(name, run) };
+    // Only enabled actions point the cursor at their element; the others fail at once.
+    if (enabled.has(name)) action.target = hook;
+    return action;
   });
 }

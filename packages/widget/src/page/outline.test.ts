@@ -446,3 +446,10 @@ describe('R7: contenteditable is editable only for "", true or plaintext-only', 
     expect(labels).toEqual(['E1', 'E2', 'E3']);
   });
 });
+
+describe('image inputs', () => {
+  it('are listed as buttons labelled by alt', () => {
+    html(`<input type="image" alt="Go" src="go.png">`);
+    expect(buildOutline().items.map((i) => [i.kind, i.label])).toEqual([['button', 'Go']]);
+  });
+});

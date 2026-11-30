@@ -34,7 +34,7 @@ const MAX_OPTIONS = 12;
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT']);
 /** Elements whose text is form-control content, never page text. */
 const FORM_TEXT_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT', 'OPTION', 'OPTGROUP', 'DATALIST']);
-const BUTTON_INPUT_TYPES = new Set(['button', 'submit', 'reset']);
+const BUTTON_INPUT_TYPES = new Set(['button', 'submit', 'reset', 'image']);
 const EDITABLE_VALUES = new Set(['', 'true', 'plaintext-only']);
 const PRIVATE_AUTOCOMPLETE = new Set(['one-time-code', 'current-password', 'new-password']);
 const BLOCK_TAGS = new Set([
@@ -216,6 +216,7 @@ function rawLabel(el: Element, root?: Element): string {
   if (isField(el)) {
     const type = inputType(el);
     if (el.tagName === 'INPUT' && BUTTON_INPUT_TYPES.has(type)) {
+      if (type === 'image') return collapse(el.getAttribute('alt')) || 'Submit';
       return collapse(el.getAttribute('value')) || (type === 'submit' ? 'Submit' : type === 'reset' ? 'Reset' : '');
     }
     return (
