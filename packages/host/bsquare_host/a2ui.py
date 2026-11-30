@@ -238,7 +238,8 @@ def stepper(
     """BSquare extension: − value + buttons around a bound number, e.g. a quantity.
 
     ``min`` defaults to 1 and ``step`` to 1. Inside a template, use a relative
-    ``value_path`` (``"qty"``) so each item keeps its own value.
+    ``value_path`` (``"qty"``) so each item keeps its own value. A missing or
+    non-number value is set to ``min`` once, when the stepper first appears.
     """
     return _c(id, "Stepper", value=bind(value_path), label=label, min=min, max=max, step=step)
 

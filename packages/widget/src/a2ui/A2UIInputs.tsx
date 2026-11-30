@@ -295,7 +295,11 @@ export function stepBy(value: number, step: number, dir: 1 | -1): number {
   return Number((value + dir * step).toFixed(places));
 }
 
-/** − value + around a bound number (a quantity). min defaults to 1, step to 1. */
+/**
+ * − value + around a bound number (a quantity). min defaults to 1, step to 1.
+ * A finite bound number is shown exactly as it is, even outside [min, max], so what is shown is
+ * what a sibling Button sends; a press moves it by `step` and clamps it into range.
+ */
 export const A2UIStepper: React.FC<StepperProps> = ({ label, value, min, max, step, onChange, style }) => {
   const labelId = useId();
   const lo = toNumber(min) ?? 1;
@@ -303,25 +307,26 @@ export const A2UIStepper: React.FC<StepperProps> = ({ label, value, min, max, st
   const hi = hiRaw === undefined ? Infinity : Math.max(lo, hiRaw);
   const s = toNumber(step);
   const inc = s !== undefined && s > 0 ? s : 1;
-  const current = clamp(toNumber(value) ?? lo, lo, hi);
+  const isNumber = typeof value === 'number' && Number.isFinite(value);
+  const current = isNumber ? (value as number) : lo;
+  const target = (dir: 1 | -1) => clamp(stepBy(current, inc, dir), lo, hi);
+  // A button is enabled only if it moves the value in its own direction or into range.
+  const canMove = (dir: 1 | -1) => {
+    const next = target(dir);
+    return Number.isFinite(next) && next !== current && (dir > 0 ? current < hi : current > lo);
+  };
   const move = (dir: 1 | -1) => {
-    const next = clamp(stepBy(current, inc, dir), lo, hi);
-    if (Number.isFinite(next) && next !== current) onChange?.(next);
+    if (canMove(dir)) onChange?.(target(dir));
   };
 
-  // What you see is what is sent: a missing, non-numeric or out-of-range bound value is
-  // written back as the number shown, once per distinct bad value.
-  const repaired = useRef<string | null>(null);
+  // The only write that is not a press: once per instance, on mount, a missing or non-number
+  // bound value becomes `min`, so the quantity has a defined starting value. Never repeated.
+  const initialised = useRef(false);
   useEffect(() => {
-    if (!onChange || (typeof value === 'number' && value === current)) {
-      repaired.current = null;
-      return;
-    }
-    const key = `${typeof value}:${String(value)}→${current}`;
-    if (repaired.current === key) return;
-    repaired.current = key;
-    onChange(current);
-  });
+    if (initialised.current) return;
+    initialised.current = true;
+    if (onChange && !isNumber) onChange(lo); // mount only: deliberately no deps
+  }, []);
 
   return (
     <div role="group" className="a2ui-stepper" style={style}
@@ -329,10 +334,10 @@ export const A2UIStepper: React.FC<StepperProps> = ({ label, value, min, max, st
       {label ? <span id={labelId} className="a2ui-field-label">{label}</span> : null}
       <div className="a2ui-stepper-controls">
         <button type="button" className="a2ui-stepper-button" aria-label="Decrease"
-          disabled={!onChange || current <= lo} onClick={() => move(-1)}>−</button>
+          disabled={!onChange || !canMove(-1)} onClick={() => move(-1)}>−</button>
         <output className="a2ui-stepper-value" aria-live="polite">{current}</output>
         <button type="button" className="a2ui-stepper-button" aria-label="Increase"
-          disabled={!onChange || current >= hi} onClick={() => move(1)}>+</button>
+          disabled={!onChange || !canMove(1)} onClick={() => move(1)}>+</button>
       </div>
     </div>
   );
