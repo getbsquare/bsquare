@@ -2,7 +2,7 @@ FROM python:3.12-slim
 WORKDIR /app
 
 # Install dependencies
-RUN pip install --no-cache-dir "pydantic-ai" "uvicorn[standard]" "starlette<1.0" "httpx"
+RUN pip install --no-cache-dir "pydantic-ai<2" "uvicorn[standard]" "starlette<1.0" "httpx"
 
 # Copy the dispatcher code
 COPY examples/multi-tenant/dispatcher.py /app/dispatcher.py
