@@ -306,8 +306,9 @@ export function stepBy(value: number, step: number, dir: 1 | -1): number {
 
 /**
  * − value + around a bound number (a quantity). min defaults to 1, step to 1.
- * A finite bound number is shown exactly as it is, even outside [min, max], so what is shown is
- * what a sibling Button sends; a press moves it by `step` and clamps it into range.
+ * A finite bound number (or numeric string, as that number) is shown exactly as it is, even
+ * outside [min, max], so what is shown is what a sibling Button sends; a press moves it by `step`
+ * and clamps it into range.
  */
 export const A2UIStepper: React.FC<StepperProps> = ({ label, value, min, max, step, onChange, style }) => {
   const labelId = useId();
@@ -316,8 +317,10 @@ export const A2UIStepper: React.FC<StepperProps> = ({ label, value, min, max, st
   const hi = hiRaw === undefined ? Infinity : Math.max(lo, hiRaw);
   const s = toNumber(step);
   const inc = s !== undefined && s > 0 ? s : 1;
-  const isNumber = typeof value === 'number' && Number.isFinite(value);
-  const current = isNumber ? (value as number) : lo;
+  // A finite number, or a numeric string such as "5", is that number.
+  const bound = toNumber(value);
+  const isNumber = bound !== undefined;
+  const current = bound ?? lo;
   const target = (dir: 1 | -1) => clamp(stepBy(current, inc, dir), lo, hi);
   // A button is enabled only if it moves the value in its own direction or into range.
   const canMove = (dir: 1 | -1) => {
@@ -328,8 +331,9 @@ export const A2UIStepper: React.FC<StepperProps> = ({ label, value, min, max, st
     if (canMove(dir)) onChange?.(target(dir));
   };
 
-  // The only write that is not a press: once per instance, on mount, a missing or non-number
-  // bound value becomes `min`, so the quantity has a defined starting value. Never repeated.
+  // The only write that is not a press: once per instance, on mount, a missing bound value, or
+  // one that is neither a number nor a numeric string, becomes `min`, so the quantity has a
+  // defined starting value. Never repeated.
   const initialised = useRef(false);
   useEffect(() => {
     if (initialised.current) return;
