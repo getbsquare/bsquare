@@ -30,7 +30,7 @@ const MAX_OPTIONS = 12;
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT']);
 const BUTTON_INPUT_TYPES = new Set(['button', 'submit', 'reset']);
 const ITEM_SELECTOR =
-  'h1,h2,h3,h4,h5,h6,a[href],button,input,select,textarea,[role="button"],[data-bsquare]';
+  'h1,h2,h3,h4,h5,h6,a[href],button,input,select,textarea,[role="button"],[contenteditable],[data-bsquare]';
 
 // ---- refs ---------------------------------------------------------------
 
@@ -116,7 +116,15 @@ function isField(el: Element): boolean {
   return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
 }
 
+/** A contenteditable element that is not a form control. */
+function isEditableHost(el: Element): boolean {
+  if (isField(el)) return false;
+  const v = el.getAttribute('contenteditable');
+  return v !== null && v !== 'false';
+}
+
 function inputType(el: Element): string {
+  if (isEditableHost(el)) return 'contenteditable';
   if (el.tagName === 'SELECT') return 'select';
   if (el.tagName === 'TEXTAREA') return 'textarea';
   return (el.getAttribute('type') || 'text').toLowerCase();
@@ -152,6 +160,7 @@ function rawLabel(el: Element): string {
   if (region && collapse(region)) return collapse(region);
   const aria = collapse(el.getAttribute('aria-label'));
   if (aria) return aria;
+  if (isEditableHost(el)) return associatedLabel(el) || collapse(el.getAttribute('data-placeholder')) || '(unnamed contenteditable field)';
   if (isField(el)) {
     const type = inputType(el);
     if (el.tagName === 'INPUT' && BUTTON_INPUT_TYPES.has(type)) {
@@ -181,6 +190,7 @@ function fieldValue(el: Element): string {
   if (type === 'checkbox' || type === 'radio') {
     return (el as HTMLInputElement).checked ? 'checked' : 'unchecked';
   }
+  if (isEditableHost(el)) return `value="${truncate(collapse(el.textContent), MAX_VALUE)}"`;
   if (el.tagName === 'SELECT') {
     const sel = el as HTMLSelectElement;
     const opts = Array.from(sel.options).map((o) => collapse(o.label || o.textContent));
@@ -217,7 +227,7 @@ function classify(el: Element): OutlineItem['kind'] | null {
     if (type === 'hidden') return el.hasAttribute('data-bsquare') ? 'region' : null;
     return BUTTON_INPUT_TYPES.has(type) ? 'button' : 'field';
   }
-  if (tag === 'SELECT' || tag === 'TEXTAREA') return 'field';
+  if (tag === 'SELECT' || tag === 'TEXTAREA' || isEditableHost(el)) return 'field';
   if (el.hasAttribute('data-bsquare')) return 'region';
   return null;
 }
@@ -269,7 +279,7 @@ const BLOCK_TAGS = new Set([
 ]);
 
 export function readText(el: Element, maxChars = 2000): string {
-  if (isField(el)) {
+  if (isField(el) || isEditableHost(el)) {
     return `${describeElement(el)} ${fieldValue(el)}`;
   }
   const parts: string[] = [];
