@@ -1,6 +1,6 @@
 """bsquare-host: backend host-action coordination for injectable agents."""
 
-from . import a2ui
+from . import a2ui, page_tools
 from .app import mount_agent_app
 from .host_actions import (
     get_coordination_stats,
@@ -16,6 +16,7 @@ __all__ = [
     "mount_agent_app",
     "AgentState",
     "a2ui",
+    "page_tools",
 ]
 
 __version__ = "0.2.2"
