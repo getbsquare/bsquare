@@ -479,3 +479,20 @@ describe('R10: a reused container is excluded from the page outline', () => {
     });
   });
 });
+
+describe('R5: an action that is not enabled', () => {
+  it('fails at once, without scrolling, gliding or a ring', async () => {
+    document.body.innerHTML = '<button id="del">Delete account</button>';
+    const btn = document.getElementById('del')!;
+    const scroll = vi.fn();
+    (btn as any).scrollIntoView = scroll;
+    (btn as any).getBoundingClientRect = () => ({ left: 10, top: 5000, width: 100, height: 30, right: 110, bottom: 5030, x: 10, y: 5000, toJSON() {} });
+    const assistant = new BSquareAssistant({ pageActions: ['read_page'] });
+    await expect((assistant as any).executeHostAction('click_element', { target: 'Delete account' })).rejects.toThrow(
+      'click_element is not enabled on this page',
+    );
+    expect(scroll).not.toHaveBeenCalled();
+    expect(document.getElementById('bsquare-cursor-root')).toBeNull();
+    assistant.unmount();
+  });
+});
