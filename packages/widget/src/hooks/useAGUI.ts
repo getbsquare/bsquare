@@ -72,12 +72,17 @@ interface RunAgentInput {
   forwardedProps: any;
 }
 
+/** Who started a host action: the agent (a tool call) or the user (a click in a card). */
+export interface HostActionMeta {
+  source: 'agent' | 'user';
+}
+
 export interface UseAGUIOptions {
   /** See `uiActions` in mountAgent's config. Default 'direct'. */
   uiActions?: 'direct' | 'agent';
 }
 
-export const useAGUI = (apiUrl: string, apiToken?: string, tenantId?: string, hostActions?: any[], onExecuteHostAction?: (actionName: string, params: any) => Promise<any>, options?: UseAGUIOptions) => {
+export const useAGUI = (apiUrl: string, apiToken?: string, tenantId?: string, hostActions?: any[], onExecuteHostAction?: (actionName: string, params: any, meta?: HostActionMeta) => Promise<any>, options?: UseAGUIOptions) => {
   const uiActions = options?.uiActions ?? 'direct';
   const sessionManager = getSessionManager(tenantId);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -394,7 +399,7 @@ export const useAGUI = (apiUrl: string, apiToken?: string, tenantId?: string, ho
                       }
                       
                       console.log(`🔧 useAGUI: Executing host action: ${toolData.name}`, normalizedArgs);
-                      const result = await onExecuteHostAction(toolData.name, normalizedArgs);
+                      const result = await onExecuteHostAction(toolData.name, normalizedArgs, { source: 'agent' });
                       console.log(`🔧 useAGUI: Host action ${toolData.name} completed:`, result);
                       
                       // Send host action result back to backend
@@ -577,7 +582,7 @@ export const useAGUI = (apiUrl: string, apiToken?: string, tenantId?: string, ho
 
     if (uiActions === 'direct' && onExecuteHostAction && hostActions?.some(a => a.name === action.name)) {
       try {
-        const result = await onExecuteHostAction(action.name, action.context);
+        const result = await onExecuteHostAction(action.name, action.context, { source: 'user' });
         const summary = result && typeof result === 'object' ? (result.message || JSON.stringify(result)) : String(result ?? 'done');
         setMessages(prev => [
           ...prev,

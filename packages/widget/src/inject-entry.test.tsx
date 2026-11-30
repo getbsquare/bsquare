@@ -203,3 +203,208 @@ describe('BSquareAssistant', () => {
     expect(assistant.getWidgetInfo().mounted).toBe(false);
   });
 });
+
+// --- the agent cursor ---------------------------------------------------------
+
+describe('BSquareAssistant agent cursor', () => {
+  const overlay = () => document.getElementById('bsquare-cursor-root');
+  const ring = () => overlay()?.shadowRoot?.querySelector('.ring') ?? null;
+  const cursorState = () => (overlay()?.shadowRoot?.querySelector('.cursor') as HTMLElement | null)?.dataset.state;
+  const label = () => overlay()?.shadowRoot?.querySelector('.label')?.textContent;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    document.body.insertAdjacentHTML('beforeend', '<button id="buy">Buy</button>');
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Run executeHostAction to completion while the fake clock moves. */
+  async function run(assistant: BSquareAssistant, name: string, params: any = {}, meta?: any) {
+    const p = (assistant as any).executeHostAction(name, params, meta);
+    await vi.advanceTimersByTimeAsync(800);
+    return p;
+  }
+
+  it('points at the target before the handler runs', async () => {
+    let atHandler: string | undefined;
+    const handler = vi.fn(() => {
+      atHandler = cursorState();
+      return { ok: true };
+    });
+    const assistant = new BSquareAssistant({ hostActions: [{ ...action('buy', handler), target: '#buy' }] });
+    const p = (assistant as any).executeHostAction('buy', {});
+    await vi.advanceTimersByTimeAsync(449);
+    expect(handler).not.toHaveBeenCalled();
+    expect(cursorState()).toBe('visible');
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(p).resolves.toEqual({ ok: true });
+    expect(atHandler).toBe('visible');
+    expect(ring()).not.toBeNull();
+    assistant.unmount();
+  });
+
+  it('resolves a target function with the action arguments', async () => {
+    const target = vi.fn((params: any) => document.getElementById(params.id));
+    const assistant = new BSquareAssistant({ hostActions: [{ ...action('buy'), target }] });
+    await run(assistant, 'buy', { id: 'buy' });
+    expect(target).toHaveBeenCalledWith({ id: 'buy' });
+    expect(ring()).not.toBeNull();
+    assistant.unmount();
+  });
+
+  it('accepts a selector string returned by a target function', async () => {
+    const assistant = new BSquareAssistant({ hostActions: [{ ...action('buy'), target: () => '#buy' }] });
+    await run(assistant, 'buy');
+    expect(ring()).not.toBeNull();
+    assistant.unmount();
+  });
+
+  it('ignores a target function that throws or finds nothing, and still runs the action', async () => {
+    const h1 = vi.fn(() => 1);
+    const h2 = vi.fn(() => 2);
+    const h3 = vi.fn(() => 3);
+    const assistant = new BSquareAssistant({
+      hostActions: [
+        {
+          ...action('a', h1),
+          target: () => {
+            throw new Error('bad');
+          },
+        },
+        { ...action('b', h2), target: () => null },
+        { ...action('c', h3), target: '#nope[' },
+      ],
+    });
+    // Handlers run without waiting for any glide.
+    await expect((assistant as any).executeHostAction('a', {})).resolves.toBe(1);
+    await expect((assistant as any).executeHostAction('b', {})).resolves.toBe(2);
+    await expect((assistant as any).executeHostAction('c', {})).resolves.toBe(3);
+    expect(overlay()).toBeNull();
+    assistant.unmount();
+  });
+
+  it('only pulses, without waiting, when the user triggered the action', async () => {
+    const handler = vi.fn(() => 'done');
+    const assistant = new BSquareAssistant({ hostActions: [{ ...action('buy', handler), target: '#buy' }] });
+    await expect((assistant as any).executeHostAction('buy', {}, { source: 'user' })).resolves.toBe('done');
+    expect(ring()).not.toBeNull();
+    expect(cursorState()).toBe('hidden');
+    assistant.unmount();
+  });
+
+  it('never creates the overlay with agentCursor: false', async () => {
+    const assistant = new BSquareAssistant({ agentCursor: false, hostActions: [{ ...action('buy'), target: '#buy' }] });
+    await (assistant as any).executeHostAction('buy', {});
+    await (assistant as any).executeHostAction('buy', {}, { source: 'user' });
+    expect(overlay()).toBeNull();
+    assistant.unmount();
+  });
+
+  it('labels the cursor with agentName, or "Assistant"', async () => {
+    const named = new BSquareAssistant({ agentName: 'Ava', hostActions: [{ ...action('buy'), target: '#buy' }] });
+    const p = (named as any).executeHostAction('buy', {});
+    expect(label()).toBe('Ava');
+    await vi.advanceTimersByTimeAsync(800);
+    await p;
+    named.unmount();
+
+    const plain = new BSquareAssistant({ hostActions: [{ ...action('buy'), target: '#buy' }] });
+    const p2 = (plain as any).executeHostAction('buy', {});
+    expect(label()).toBe('Assistant');
+    await vi.advanceTimersByTimeAsync(800);
+    await p2;
+    plain.unmount();
+  });
+
+  it('colours the cursor with primaryColor', async () => {
+    const assistant = new BSquareAssistant({ primaryColor: '#e11d48', hostActions: [{ ...action('buy'), target: '#buy' }] });
+    await run(assistant, 'buy');
+    const layer = overlay()!.shadowRoot!.querySelector('.layer') as HTMLElement;
+    expect(layer.style.getPropertyValue('--bsq-accent')).toBe('#e11d48');
+    assistant.unmount();
+  });
+
+  it('points at the element of a built-in page action', async () => {
+    const assistant = new BSquareAssistant({ pageActions: true });
+    const p = (assistant as any).executeHostAction('scroll_to_element', { target: 'Buy' });
+    expect(cursorState()).toBe('visible');
+    await vi.advanceTimersByTimeAsync(800);
+    await expect(p).resolves.toEqual({ scrolled_to: 'Buy' });
+    assistant.unmount();
+  });
+
+  it('highlight_element pulses for 2500 ms', async () => {
+    const assistant = new BSquareAssistant({ pageActions: true });
+    await run(assistant, 'highlight_element', { target: 'Buy' }); // the clock is now at 800
+    expect(ring()).not.toBeNull();
+    // The handler (and its 2500 ms pulse) runs when the cursor arrives, at 450 ms.
+    await vi.advanceTimersByTimeAsync(450 + 2500 - 800 - 1);
+    expect(ring()).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ring()).toBeNull();
+    assistant.unmount();
+  });
+
+  it('highlight_element still pulses with agentCursor: false, without a cursor glide', async () => {
+    const assistant = new BSquareAssistant({ pageActions: true, agentCursor: false });
+    const result = await (assistant as any).executeHostAction('highlight_element', { target: 'Buy' });
+    expect(result).toEqual({ highlighted: 'Buy' });
+    expect(ring()).not.toBeNull();
+    expect(cursorState()).toBe('hidden');
+    assistant.unmount();
+  });
+
+  it('pointAt(element | selector) on the instance', async () => {
+    const assistant = new BSquareAssistant();
+    const p = assistant.pointAt('#buy', { label: 'Look here' });
+    expect(label()).toBe('Look here');
+    await vi.advanceTimersByTimeAsync(800);
+    await p;
+    expect(ring()).not.toBeNull();
+    // A selector that matches nothing (or is invalid) resolves quietly.
+    await expect(assistant.pointAt('#missing')).resolves.toBeUndefined();
+    await expect(assistant.pointAt('#bad[')).resolves.toBeUndefined();
+    const el = document.getElementById('buy')!;
+    const p2 = assistant.pointAt(el);
+    await vi.advanceTimersByTimeAsync(800);
+    await expect(p2).resolves.toBeUndefined();
+    assistant.unmount();
+  });
+
+  it('emits the same lifecycle events for an action with a target', async () => {
+    vi.useRealTimers();
+    const assistant = new BSquareAssistant({ hostActions: [{ ...action('buy', vi.fn(() => 'ok')), target: '#buy' }] });
+    await mount(assistant);
+    const events = captureHostEvents();
+    await (assistant as any).executeHostAction('buy', { n: 1 }, { source: 'agent' });
+    expect(events.map((e) => e.type)).toEqual(['host-action-executing', 'host-action-completed']);
+    expect(events[1].data).toEqual({ action: 'buy', params: { n: 1 }, result: 'ok' });
+    await act(async () => {
+      assistant.unmount();
+    });
+  });
+
+  it('removes the overlay on unmount', async () => {
+    vi.useRealTimers();
+    const assistant = new BSquareAssistant();
+    await mount(assistant);
+    assistant.pointAt('#buy');
+    expect(overlay()).not.toBeNull();
+    await act(async () => {
+      assistant.unmount();
+    });
+    expect(overlay()).toBeNull();
+  });
+});
+
+describe('BSquareAssistant.pointAt after unmount', () => {
+  it('does nothing', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<button id="buy">Buy</button>');
+    const assistant = new BSquareAssistant();
+    assistant.unmount();
+    await expect(assistant.pointAt('#buy')).resolves.toBeUndefined();
+    expect(document.getElementById('bsquare-cursor-root')).toBeNull();
+  });
+});

@@ -1,5 +1,6 @@
 import React from 'react';
 import ChatInterface from './components/ChatInterface';
+import type { HostActionMeta } from './hooks/useAGUI';
 
 interface AppProps {
   apiUrl?: string;
@@ -17,7 +18,7 @@ interface AppProps {
   uiActions?: 'direct' | 'agent';
   onWidgetEvent?: (type: string, data: any) => void;
   hostActions?: any[];
-  onExecuteHostAction?: (actionName: string, params: any) => Promise<any>;
+  onExecuteHostAction?: (actionName: string, params: any, meta?: HostActionMeta) => Promise<any>;
 }
 
 function App({ apiUrl = 'http://localhost:8001', sessionId, theme = 'dark', primaryColor, apiToken, tenantId, showNewConversationButton = true, agentName, welcomeMessage, toolDisplay, toolLabel, suggestions, uiActions, onWidgetEvent, hostActions, onExecuteHostAction }: AppProps) {

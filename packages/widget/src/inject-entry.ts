@@ -2,6 +2,8 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import { createPageActions, type PageActionDeps, type PageActionsConfig } from './page/actions';
+import { AgentCursor, type PointOptions } from './page/cursor';
+import type { HostActionMeta } from './hooks/useAGUI';
 
 export interface HostAction {
   name: string;
@@ -47,6 +49,9 @@ export interface BSquareAssistantConfig {
   /** Built-in page actions (read, highlight, scroll, fill, click). `true` enables the
    *  read-only ones; name `fill_field` / `click_element` to allow them. */
   pageActions?: PageActionsConfig;
+  /** Show a labelled cursor that glides to the element a host action works on
+   *  (actions with a `target`). Default true; false turns it off. */
+  agentCursor?: boolean;
   hostMessageHandlers?: HostMessageHandler[];
 }
 
@@ -66,6 +71,8 @@ class BSquareAssistant {
   private isDestroyed: boolean = false;
   /** Passed to the built-in page actions; the cursor fills `highlight` in later. */
   private pageActionDeps: PageActionDeps = {};
+  /** The agent cursor overlay; created on first use. */
+  private cursor: AgentCursor | null = null;
 
   constructor(config: BSquareAssistantConfig = {}) {
     this.config = {
@@ -74,6 +81,9 @@ class BSquareAssistant {
       containerId: 'bsquare-container',
       ...config
     };
+
+    // highlight_element's ring is the action itself, so it pulses even with agentCursor: false.
+    this.pageActionDeps.highlight = (el: Element) => this.getCursor().pulse(el, 2500);
 
     // Built-in page actions go first, so a user action with the same name replaces them.
     // They must be in the map before mount(), which hands the list to React once.
@@ -146,7 +156,7 @@ class BSquareAssistant {
           uiActions: this.config.uiActions,
           onWidgetEvent: (type: string, data: any) => this.sendToHost(type, data),
           hostActions: this.getHostActionsForAgent(),
-          onExecuteHostAction: (actionName: string, params: any) => this.executeHostAction(actionName, params),
+          onExecuteHostAction: (actionName: string, params: any, meta?: HostActionMeta) => this.executeHostAction(actionName, params, meta),
         })
       )
     );
@@ -1040,7 +1050,58 @@ class BSquareAssistant {
     }));
   }
 
-  private async executeHostAction(actionName: string, params: any): Promise<any> {
+  private getCursor(): AgentCursor {
+    if (!this.cursor) {
+      this.cursor = new AgentCursor({
+        label: this.config.agentName || 'Assistant',
+        primaryColor: this.config.primaryColor,
+        // Glide out of the visible widget (the open panel or the launcher button).
+        origin: () => this.shadowRoot?.querySelector('.bsquare-widget-container') ?? this.container,
+      });
+    }
+    return this.cursor;
+  }
+
+  /** A selector or element to a connected element, or null. Never throws. */
+  private findElement(target: unknown): Element | null {
+    let el: unknown = target;
+    if (typeof target === 'string') {
+      try {
+        el = document.querySelector(target);
+      } catch {
+        return null; // invalid selector
+      }
+    }
+    return el instanceof Element && el.isConnected ? el : null;
+  }
+
+  /** Point the agent cursor at the action's target, if it has one that resolves. */
+  private async showActionTarget(action: HostAction, params: any, meta?: HostActionMeta): Promise<void> {
+    if (this.config.agentCursor === false || !action.target) return;
+    let el: Element | null = null;
+    try {
+      el = this.findElement(typeof action.target === 'function' ? action.target(params) : action.target);
+    } catch {
+      return; // a target function that throws must not stop the action
+    }
+    if (!el) return;
+    if (meta?.source === 'user') {
+      this.getCursor().pulse(el);
+      return;
+    }
+    await this.getCursor().pointAt(el);
+  }
+
+  /** Move the agent cursor to an element (or the first match of a selector) and pulse it.
+   *  Resolves when the cursor has arrived; resolves at once if nothing matches. */
+  public pointAt(target: Element | string, opts?: PointOptions): Promise<void> {
+    if (this.isDestroyed) return Promise.resolve();
+    const el = this.findElement(target);
+    if (!el) return Promise.resolve();
+    return this.getCursor().pointAt(el, opts);
+  }
+
+  private async executeHostAction(actionName: string, params: any, meta?: HostActionMeta): Promise<any> {
     const action = this.hostActions.get(actionName);
     if (!action) {
       throw new Error(`Host action '${actionName}' not found`);
@@ -1052,6 +1113,9 @@ class BSquareAssistant {
         action: actionName, 
         params 
       });
+
+      // Show the user where the agent is about to act. Bounded (≤ 800 ms) and never throws.
+      await this.showActionTarget(action, params, meta);
 
       const result = await action.handler(params);
       
@@ -1109,6 +1173,8 @@ class BSquareAssistant {
   unmount(): void {
     this.isDestroyed = true;
     this.hostMessageHandlers.clear();
+    this.cursor?.destroy();
+    this.cursor = null;
     
     if (this.root) {
       this.root.unmount();
