@@ -3,9 +3,10 @@
 Five host actions the widget runs against the Northwind store page:
 navigate_to_page, highlight_products, add_to_cart, get_cart, show_notification.
 
-Plus one A2UI tool, show_products, that renders a carousel of product cards (ratings,
-quantity steppers) in the chat. Card buttons named like a host action run on the page
-directly; others would come back to the agent as "A2UI action:" messages.
+Plus two A2UI tools that render interactive cards in the chat: show_products (a
+carousel of product cards with ratings and quantity steppers) and show_gear_finder (a
+small form). Card buttons named like a host action run on the page directly; the
+others come back to the agent as "A2UI action:" messages.
 """
 
 import os
@@ -35,6 +36,13 @@ PRODUCTS = [
     {"name": "Trail Stove", "category": "camp", "price": 69, "rating": 4.3, "reviews": 177},
     {"name": "Merino Wool Socks", "category": "accessories", "price": 24, "rating": 4.9, "reviews": 342},
 ]
+
+# What the gear finder suggests for each activity (show_products(activity=...)).
+ACTIVITY_GEAR = {
+    "hiking": ["Trail Jacket", "Carbon Trekking Poles", "Merino Wool Socks", "Summit 45 Pack"],
+    "camping": ["Ridgeline 2 Tent", "Trail Stove", "Merino Wool Socks"],
+    "backpacking": ["Summit 45 Pack", "Ridgeline 2 Tent", "Trail Stove", "Carbon Trekking Poles", "Merino Wool Socks"],
+}
 
 CATALOG = (
     "\nProducts (use the EXACT name with add_to_cart and highlight_products product=...):\n"
@@ -79,14 +87,20 @@ agent = Agent(
         "- show_notification(message, level): a toast on the page. Only use it when the user "
         "asks for one or something failed — never to confirm an action the page already shows "
         "(adding to the cart, navigating, highlighting).\n"
-        "- show_products(category, products): render product cards (name, "
+        "- show_products(category, products, activity, max_price): render product cards (name, "
         "price, rating, quantity, Show and Add to cart buttons) in the chat. Use it when the user "
         "wants to browse, compare or get recommendations.\n"
+        "- show_gear_finder(): render a small form (activity and budget) in the chat. Use it when "
+        "the user wants help choosing gear but hasn't said what for or how much to spend. When its "
+        "'find_gear' button comes back, call show_products(activity=<the chosen activity, if any>, "
+        "max_price=<budget>) and nothing else.\n"
         "How to reply:\n"
         "- Call the tools first, then write ONE reply at the end; don't narrate between tool calls.\n"
         "- After show_products, the cards already list every name and price: do NOT list them "
         "again. Write one short sentence that adds something the cards can't (why they fit, or "
         "how they differ when comparing).\n"
+        "- After show_gear_finder, write one short line inviting the user to pick; don't repeat "
+        "the form's options.\n"
         "- Otherwise confirm what you did in one short line. Use exact product names.\n"
         + a2ui.A2UI_SYSTEM_PROMPT
         + "\n"
@@ -165,24 +179,75 @@ PRODUCT_CARDS = [
 
 
 @agent.tool_plain
-def show_products(category: str = "", products: list[str] | None = None):
+def show_products(
+    category: str = "",
+    products: list[str] | None = None,
+    activity: str = "",
+    max_price: float | None = None,
+):
     """Render product cards (name, price, rating, quantity, Show / Add to cart) in the chat.
 
-    Pass `products` (exact names) to show specific items, or `category`
-    (outerwear/packs/camp/accessories) for a group; neither shows everything.
+    Pass `products` (exact names) to show specific items, `category`
+    (outerwear/packs/camp/accessories) for a group, or `activity`
+    (hiking/camping/backpacking) for the gear that suits it; none of them shows
+    everything. `max_price` (dollars) drops anything that costs more.
     """
     wanted = {p.lower() for p in products or []}
+    suited = {n.lower() for n in ACTIVITY_GEAR.get(activity.strip().lower(), [])}
     items = [
         p for p in PRODUCTS
         if (not wanted or p["name"].lower() in wanted)
         and (not category or category == "all" or p["category"] == category)
+        and (not suited or p["name"].lower() in suited)
     ]
+    if max_price is not None:
+        affordable = [p for p in items if p["price"] <= max_price]
+        if not affordable and items:
+            cheapest = min(items, key=lambda p: p["price"])
+            return f"Nothing matches at or under ${max_price:g}; the cheapest match is {cheapest['name']} (${cheapest['price']})."
+        items = affordable
     if not items:
         return "No matching products."
     data = {"products": [{**p, "price": f"${p['price']}", "qty": 1} for p in items]}
     names = ", ".join(p["name"] for p in items)
     cards = "product card" if len(items) == 1 else "product cards"
     return a2ui.render_surface(f"Showed {len(items)} {cards}: {names}", PRODUCT_CARDS, data)
+
+
+# A small form. "find_gear" is not a page action, so the click reaches the agent as an
+# "A2UI action:" message with context {"activity": ["camping"], "budget": 150}.
+GEAR_FINDER = [
+    a2ui.card("root", "finder_body"),
+    a2ui.column("finder_body", ["finder_title", "finder_activity", "finder_budget", "finder_find"]),
+    a2ui.text("finder_title", "Find your gear", variant="h5"),
+    a2ui.choice_picker(
+        "finder_activity",
+        "Activity",
+        [("Hiking", "hiking"), ("Camping", "camping"), ("Backpacking", "backpacking")],
+        "/finder/activity",
+        display_style="chips",
+    ),
+    a2ui.slider("finder_budget", "Budget per item ($)", "/finder/budget", min=50, max=400, step=10),
+    a2ui.button(
+        "finder_find",
+        "finder_find_label",
+        "find_gear",
+        context={"activity": a2ui.bind("/finder/activity"), "budget": a2ui.bind("/finder/budget")},
+        variant="primary",
+    ),
+    a2ui.text("finder_find_label", "Find gear"),
+]
+
+
+@agent.tool_plain
+def show_gear_finder():
+    """Render a small form in the chat where the user picks an activity and a budget."""
+    data = {"finder": {"activity": ["hiking"], "budget": 200}}
+    return a2ui.render_surface(
+        "Showed the gear finder (activity: Hiking, Camping or Backpacking; budget slider $50-$400)",
+        GEAR_FINDER,
+        data,
+    )
 
 
 app = FastAPI(title="BSquare store demo")
