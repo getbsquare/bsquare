@@ -29,10 +29,10 @@ uvicorn app:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips
 ```
 
 - **Use one worker process.** Pending page actions are kept in that process's memory, and the browser's result must reach the process that's waiting for it. Don't use `--workers N`, and don't run several replicas behind a load balancer unless it has sticky sessions. Async FastAPI handles many concurrent chats in one process.
-- **Use `--proxy-headers` behind HTTPS termination** (Traefik, nginx, a PaaS). The widget posts to `/agent`, and the app redirects that to `/agent/`. Without proxy headers, the redirect points at `http://`, and browsers block it as mixed content.
+- **Use `--proxy-headers` behind HTTPS termination** (Traefik, nginx, a PaaS), so the app sees the real scheme and host. It matters most on `getbsquare` older than 0.2.2, where `/agent` redirected to `/agent/`. Without proxy headers, that redirect pointed at `http://` and browsers blocked it as mixed content.
 - **Turn off response buffering** in any proxy in front of the backend (nginx: `proxy_buffering off;`), or replies arrive all at once instead of streaming.
 - **Set CORS for your site's origins:** `mount_agent_app(..., cors_origins=["https://www.example.com"])`. `"*"` is fine for demos.
-- **Pin `pydantic-ai<2`.** `getbsquare` 0.2 needs PydanticAI 1.x.
+- **PydanticAI version.** `getbsquare` 0.2.2+ works with PydanticAI 1.x and 2.x and any Starlette version. Model names differ between PydanticAI 1.x and 2.x, so use the ones that match yours.
 
 ## Models
 
@@ -69,8 +69,13 @@ Add your page's origin to `cors_origins`, or check that the proxy passes
 
 ### "Mixed content" or a blocked `http://…/agent/` redirect
 
-Start uvicorn with `--proxy-headers --forwarded-allow-ips "*"`. See
-[Running the backend](#running-the-backend).
+Upgrade to `getbsquare` 0.2.2 or later, which serves `/agent` without a
+redirect. Or start uvicorn with `--proxy-headers --forwarded-allow-ips "*"`.
+
+### `TypeError: Starlette.__init__() got an unexpected keyword argument 'on_startup'`
+
+`getbsquare` older than 0.2.2, together with Starlette 1.0 or later. Upgrade
+`getbsquare` (or pin `starlette<1.0`).
 
 ### Page actions time out
 
@@ -90,9 +95,15 @@ that arrived before the tool started waiting, time out, and let the model retry.
 A proxy is buffering the event stream. Turn buffering off for the backend's
 routes.
 
-### `AttributeError: 'Agent' object has no attribute 'to_ag_ui'` or `Unknown model: google-gla:…`
+### `AttributeError: 'Agent' object has no attribute 'to_ag_ui'`
 
-PydanticAI 2.x is installed. Pin `pydantic-ai<2`.
+`getbsquare` older than 0.2.2, together with PydanticAI 2.x. Upgrade
+`getbsquare`.
+
+### `Unknown model: google-gla:…`
+
+PydanticAI 2.x renamed some model prefixes. Use the 2.x name the error
+suggests, or pin `pydantic-ai<2`.
 
 ### An old conversation keeps coming back
 
