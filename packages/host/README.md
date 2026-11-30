@@ -8,6 +8,7 @@ over [AG-UI](https://docs.ag-ui.com):
 
 - **`host_action_proxy`** turns a tool into a *page action*. When the model calls the tool, the widget runs the matching JavaScript in the visitor's browser and the result comes back to the model.
 - **`mount_agent_app`** wires the agent, the result endpoint and CORS onto a FastAPI app in one call.
+- **`bsquare_host.page_tools`** adds ready-made tools that read, highlight, scroll, fill and click on any page.
 - **`bsquare_host.a2ui`** lets tools render interactive [A2UI](https://a2ui.org) cards in the chat.
 
 [Live demo](https://store-demo.getbsquare.com/) · [Quickstart](https://getbsquare.com/quickstart.html) · [Docs](https://github.com/getbsquare/bsquare/tree/main/docs) · [GitHub](https://github.com/getbsquare/bsquare)
@@ -118,6 +119,49 @@ those origins. The widget calls `{apiUrl}/agent` and
 those URLs.
 
 `deps_factory` is called **once**, when the app is mounted.
+
+## Ready-made page tools: `bsquare_host.page_tools`
+
+These tools work with the widget's built-in page actions, so the agent can use
+an ordinary page without you writing handlers:
+
+```python
+from bsquare_host import page_tools
+
+agent = Agent(
+    "google-gla:gemini-2.5-flash",
+    deps_type=Deps,
+    system_prompt="You help visitors book a cabin. " + page_tools.PAGE_TOOLS_SYSTEM_PROMPT,
+)
+page_tools.register(agent)  # read_page, highlight_element, scroll_to_element
+```
+
+`register(agent, actions=None, *, timeout=5.0)` adds one tool per name and
+returns the names it added. With no `actions` it adds the read-only set
+(`DEFAULT_PAGE_TOOLS`). `fill_field` and `click_element` change the page, so
+you have to name them:
+
+```python
+page_tools.register(agent, ["read_page", "highlight_element", "scroll_to_element", "fill_field", "click_element"])
+```
+
+An unknown name raises `ValueError`. The deps need a `.state`, as for
+`host_action_proxy`.
+
+**Use the same list in the browser:** `mountAgent({ pageActions: [...] })`.
+Both halves are needed. Without `pageActions` on the page, every page tool
+times out and the model is told `The page did not respond. Page actions may not
+be enabled on this page.`
+
+The model gets short replies: the page outline from `read_page` (each line has
+a ref like `e12` that the other tools accept), `Clicked "Search".` and the like
+on success, and `Failed: <reason>` when the page refuses. `PAGE_TOOLS_SYSTEM_PROMPT`
+tells the model to read the page first and to use those refs.
+
+The page's text goes to the model, and text written by other people can carry
+instructions aimed at it (prompt injection). Enable `click_element` and
+`fill_field` with that in mind. See the
+[security notes](https://github.com/getbsquare/bsquare/blob/main/docs/page-actions.md#security).
 
 ## Interactive cards: `bsquare_host.a2ui`
 
