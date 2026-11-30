@@ -844,3 +844,41 @@ describe('fix round 1: R9 accessible names without a label', () => {
   });
 });
 
+describe('fix round 1: R10 Tabs', () => {
+  const tabsOf = (n: number) => surfaceOf([
+    { id: 'root', component: 'Tabs', tabs: Array.from({ length: n }, (_, i) => ({ title: `T${i}`, child: `c${i}` })) },
+    ...Array.from({ length: n }, (_, i) => ({ id: `c${i}`, component: 'Text', text: `content ${i}` })),
+  ]);
+
+  it('gives every tab an aria-controls that points at an existing panel; inactive panels are hidden and empty', () => {
+    render(<A2UISurface surface={tabsOf(3)} />);
+    const tabs = screen.getAllByRole('tab');
+    for (const tab of tabs) {
+      const panel = document.getElementById(tab.getAttribute('aria-controls') || '');
+      expect(panel?.getAttribute('role')).toBe('tabpanel');
+      expect(panel?.getAttribute('aria-labelledby')).toBe(tab.id);
+    }
+    const p1 = document.getElementById(tabs[1].getAttribute('aria-controls')!)!;
+    expect(p1.hidden).toBe(true);
+    expect(p1.textContent).toBe('');
+    fireEvent.click(tabs[1]);
+    expect(p1.hidden).toBe(false);
+    expect(p1.textContent).toBe('content 1');
+  });
+
+  it('renders at most 20 tabs', () => {
+    render(<A2UISurface surface={tabsOf(25)} />);
+    expect(screen.getAllByRole('tab')).toHaveLength(20);
+  });
+
+  it('clamps the active tab when the tab list shrinks (R13)', () => {
+    const { rerender } = render(<A2UISurface surface={tabsOf(3)} />);
+    fireEvent.click(screen.getAllByRole('tab')[2]);
+    rerender(<A2UISurface surface={tabsOf(2)} />);
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(2);
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByText('content 1')).toBeTruthy();
+  });
+});
+
