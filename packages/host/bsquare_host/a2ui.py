@@ -117,8 +117,9 @@ def tabs(id: str, tabs: Sequence[tuple[Dynamic, str]]) -> Component:
 def modal(id: str, trigger: str, content: str) -> Component:
     """Modal. Activating ``trigger`` opens ``content`` in a dialog over the chat panel.
 
-    Activating the trigger opens the dialog and nothing else: the trigger's own action
-    (an ``event`` or ``openUrl``) is not run.
+    Activating the trigger opens the dialog and nothing else: a trigger button's own
+    action (an ``event`` or ``openUrl``) is not run. Any other trigger is one button
+    as a whole; controls inside it are shown but can't be used.
     """
     return _c(id, "Modal", trigger=trigger, content=content)
 

@@ -143,12 +143,15 @@ Next buttons, and snaps to each item. With zero or one child it's a plain row.
 
 ### Modal
 
-The trigger is usually a button. Activating the trigger, or any control inside
-it, opens the dialog and nothing else: the trigger's own action, whether an
-`event` or `openUrl`, is not run, so the click doesn't reach the agent and no
-link opens. A trigger with no control inside it (a `text` or an `image`)
-becomes the button itself. Until the trigger component arrives, nothing is
-shown.
+The trigger is usually a button. Activating it opens the dialog and nothing
+else: the button's own action, whether an `event` or `openUrl`, is not run, so
+the click doesn't reach the agent and no link opens.
+
+Any other trigger (a `text`, an `image`, a `card`...) becomes one button as a
+whole, named by its text or "Open details". Whatever is inside it is shown but
+can't be focused, clicked or typed into, so a card with a stepper or a button in
+it is still just one control that opens the dialog. Until the trigger component
+arrives, nothing is shown.
 
 The dialog covers the chat panel, not the page. While it's open, the rest of
 the panel can't be reached with the mouse, Tab or a screen reader. It closes

@@ -675,27 +675,6 @@ describe('fix round 1: R3 Modal trigger', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('a trigger containing controls has no role or tab stop of its own; activating a control opens the dialog instead', () => {
-    const onAction = vi.fn();
-    const { container } = render(<A2UISurface onAction={onAction} surface={modalWith(body, { id: 'open', component: 'Row', children: ['title', 'btn'] }).components && surfaceOf([
-      { id: 'root', component: 'Modal', trigger: 'open', content: 'body' },
-      { id: 'open', component: 'Row', children: ['title', 'btn'] },
-      { id: 'title', component: 'Text', text: 'Tent' },
-      { id: 'btn', component: 'Button', child: 'btn_l', action: { event: { name: 'buy' } } },
-      { id: 'btn_l', component: 'Text', text: 'Info' },
-      ...body,
-    ])} />);
-    const wrapper = container.querySelector('.a2ui-modal-trigger') as HTMLElement;
-    expect(wrapper.getAttribute('role')).toBeNull();
-    expect(wrapper.hasAttribute('tabindex')).toBe(false);
-    const btn = screen.getByRole('button', { name: 'Info' });
-    fireEvent.click(btn);
-    expect(onAction).not.toHaveBeenCalled();
-    expect(screen.getByRole('dialog')).toBeTruthy();
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
-    expect(document.activeElement).toBe(btn);
-  });
-
   it('a trigger without controls is the control, named by its text or "Open details"', () => {
     const { unmount } = render(<A2UISurface surface={surfaceOf([
       { id: 'root', component: 'Modal', trigger: 'pic', content: 'body' },
@@ -721,6 +700,76 @@ describe('fix round 1: R3 Modal trigger', () => {
     expect(open).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog')).toBeTruthy();
     open.mockRestore();
+  });
+});
+
+describe('fix round 2: T2 a non-Button Modal trigger is exactly one control', () => {
+  const body = [{ id: 'body', component: 'Text', text: 'Inside' }];
+  const triggerSurface = (trigger: any[], data: any = {}) => surfaceOf([
+    { id: 'root', component: 'Modal', trigger: 'open', content: 'body' }, ...trigger, ...body,
+  ], data);
+
+  it('a trigger holding a Button: the wrapper is the button, its content is inert, a click inside opens the dialog', () => {
+    const onAction = vi.fn();
+    const { container } = render(<A2UISurface onAction={onAction} surface={triggerSurface([
+      { id: 'open', component: 'Row', children: ['title', 'btn'] },
+      { id: 'title', component: 'Text', text: 'Tent' },
+      { id: 'btn', component: 'Button', child: 'btn_l', action: { event: { name: 'buy' } } },
+      { id: 'btn_l', component: 'Text', text: 'Info' },
+    ])} />);
+    const wrapper = container.querySelector('.a2ui-modal-trigger') as HTMLElement;
+    expect(wrapper.getAttribute('role')).toBe('button');
+    expect(wrapper.tabIndex).toBe(0);
+    expect(wrapper.getAttribute('aria-label')).toBe('Tent Info');
+    const inner = wrapper.querySelector('.a2ui-modal-trigger-content') as HTMLElement;
+    expect(inner.hasAttribute('inert')).toBe(true);
+    expect(inner.contains(container.querySelector('button.a2ui-button'))).toBe(true);
+    fireEvent.click(container.querySelector('button.a2ui-button')!);
+    expect(onAction).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+    expect(document.activeElement).toBe(wrapper);
+  });
+
+  it('a trigger holding only disabled controls still has a keyboard tab stop that opens the dialog', () => {
+    const { container } = render(<A2UISurface surface={triggerSurface([
+      { id: 'open', component: 'Card', child: 'st' },
+      { id: 'st', component: 'Stepper', label: 'Qty', value: 2 },
+    ])} />);
+    const wrapper = container.querySelector('.a2ui-modal-trigger') as HTMLElement;
+    expect(wrapper.getAttribute('role')).toBe('button');
+    expect(wrapper.tabIndex).toBe(0);
+    wrapper.focus();
+    fireEvent.keyDown(wrapper, { key: 'Enter' });
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(document.activeElement).toBe(wrapper);
+  });
+
+  it('controls inside a trigger can not take focus or write data, even without native inert', () => {
+    const onDataChange = vi.fn();
+    const { container } = render(<A2UISurface onDataChange={onDataChange} surface={triggerSurface([
+      { id: 'open', component: 'Column', children: ['vol', 'name'] },
+      { id: 'vol', component: 'Slider', label: 'Volume', max: 10, value: { path: '/vol' } },
+      { id: 'name', component: 'TextField', label: 'Name', value: { path: '/name' } },
+    ], { vol: 5, name: 'abc' })} />);
+    const wrapper = container.querySelector('.a2ui-modal-trigger') as HTMLElement;
+    const slider = container.querySelector('input[type=range]') as HTMLInputElement;
+    const text = container.querySelector('input[type=text]') as HTMLInputElement;
+    slider.focus();
+    expect(document.activeElement).toBe(wrapper);
+    fireEvent.change(slider, { target: { value: '6' } });
+    fireEvent.change(text, { target: { value: 'abcz' } });
+    expect(onDataChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('a Button trigger is still the control itself (no wrapper role, no inert content)', () => {
+    const { container } = render(<A2UISurface surface={modalWith(body)} />);
+    const wrapper = container.querySelector('.a2ui-modal-trigger') as HTMLElement;
+    expect(wrapper.getAttribute('role')).toBeNull();
+    expect(wrapper.hasAttribute('tabindex')).toBe(false);
+    expect(container.querySelector('[inert]')).toBeNull();
   });
 });
 

@@ -147,7 +147,8 @@ export const A2UISurface: React.FC<A2UISurfaceProps> = ({ surface, onAction, onD
       }
       case 'Modal':
         return (
-          <A2UIModal key={key} style={style} getLabel={() => labelOf(c.trigger, scope)}
+          <A2UIModal key={key} style={style} triggerIsButton={components[c.trigger]?.component === 'Button'}
+            getLabel={() => labelOf(c.trigger, scope)}
             trigger={render(c.trigger, scope, depth + 1, nextStack)}
             renderContent={() => render(c.content, scope, depth + 1, nextStack)} />
         );

@@ -5,8 +5,6 @@ import { createPortal } from 'react-dom';
 
 /** Elements that take part in keyboard focus (before the per-element checks in `tabbablesIn`). */
 const FOCUS_CANDIDATES = 'a[href], button, input, select, textarea, [tabindex]';
-/** A trigger subtree "has controls" when it contains any of these. */
-const CONTROL_SELECTOR = 'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
 /** The panel the widget renders into (inside its shadow root). Overlays anchor here. */
 const PANEL_SELECTOR = '.bsquare-widget-container';
@@ -97,30 +95,26 @@ export const A2UITabs: React.FC<TabsProps> = ({ titles: allTitles, renderPanel, 
 export interface ModalProps {
   /** The rendered trigger component; null (not streamed yet / missing) renders no trigger at all. */
   trigger: React.ReactNode;
-  /** Accessible name for the dialog (the trigger's text). Called only while the dialog is open. */
+  /** The trigger component is a Button: that button is the control. Otherwise the wrapper is. */
+  triggerIsButton: boolean;
+  /** The trigger's text: the dialog's name, and the wrapper's name for a non-Button trigger. */
   getLabel: () => string;
   renderContent: () => React.ReactNode;
   style?: React.CSSProperties;
 }
 
-export const A2UIModal: React.FC<ModalProps> = ({ trigger, getLabel, renderContent, style }) => {
+/** Callback ref: React 18 has no `inert` prop, so set the attribute directly. */
+const makeInert = (el: HTMLElement | null) => el?.setAttribute('inert', '');
+
+export const A2UIModal: React.FC<ModalProps> = ({ trigger, triggerIsButton, getLabel, renderContent, style }) => {
   const [open, setOpen] = useState(false);
   const [panel, setPanel] = useState<Element | null>(null);
-  // Does the trigger subtree contain its own controls (a Button, an input...)? Measured from the DOM.
-  const [shape, setShape] = useState({ hasControls: false, hasText: true });
   const wrapperRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const hasControlsRef = useRef(false);
-  hasControlsRef.current = shape.hasControls;
-
-  useLayoutEffect(() => {
-    const w = wrapperRef.current;
-    if (!w) return;
-    const next = { hasControls: !!w.querySelector(CONTROL_SELECTOR), hasText: !!w.textContent?.trim() };
-    setShape(prev => (prev.hasControls === next.hasControls && prev.hasText === next.hasText ? prev : next));
-  });
+  const triggerIsButtonRef = useRef(triggerIsButton);
+  triggerIsButtonRef.current = triggerIsButton;
 
   const show = () => {
     // Cover the chat panel (not the host page), staying inside the widget's shadow root.
@@ -187,7 +181,7 @@ export const A2UIModal: React.FC<ModalProps> = ({ trigger, getLabel, renderConte
       // Back to the trigger (skipped on unmount: the wrapper is gone by then).
       const w = wrapperRef.current;
       if (w?.isConnected) {
-        const target = hasControlsRef.current ? w.querySelector<HTMLElement>(CONTROL_SELECTOR) : w;
+        const target = triggerIsButtonRef.current ? w.querySelector<HTMLElement>('button') : w;
         target?.focus();
       }
     };
@@ -216,23 +210,29 @@ export const A2UIModal: React.FC<ModalProps> = ({ trigger, getLabel, renderConte
     </div>
   ) : null;
 
-  // With controls inside, the wrapper is not a control itself; otherwise it is the button.
-  const wrapperProps = shape.hasControls ? {} : {
+  // A Button trigger is the control. Any other trigger: the wrapper is the one control and the
+  // trigger's own subtree is inert, so nothing inside it can be focused, typed into or clicked.
+  // The capture-phase guards keep that true where `inert` is not implemented (jsdom, old browsers).
+  const inside = (e: React.SyntheticEvent) => e.target !== e.currentTarget;
+  const wrapperProps = triggerIsButton ? {} : {
     role: 'button',
     tabIndex: 0,
     'aria-haspopup': 'dialog' as const,
-    'aria-label': shape.hasText ? undefined : 'Open details',
+    'aria-label': getLabel() || 'Open details',
     onKeyDown: onTriggerKeyDown,
+    onKeyDownCapture: (e: React.KeyboardEvent) => { if (inside(e)) { e.preventDefault(); e.stopPropagation(); } },
+    onFocusCapture: (e: React.FocusEvent<HTMLDivElement>) => { if (inside(e)) e.currentTarget.focus(); },
+    onChangeCapture: (e: React.FormEvent) => { if (inside(e)) e.stopPropagation(); },
   };
 
   return (
     <>
       {trigger != null ? (
         <div ref={wrapperRef} className="a2ui-modal-trigger" style={style} {...wrapperProps}
-          // Capture phase: activating anything in the trigger opens the dialog instead of running
-          // that control's own action (an event, an openUrl, a checkbox toggle...).
+          // Capture phase: a click anywhere in the trigger opens the dialog instead of running the
+          // trigger's own action (an event, an openUrl, a checkbox toggle...).
           onClickCapture={e => { e.preventDefault(); e.stopPropagation(); show(); }}>
-          {trigger}
+          {triggerIsButton ? trigger : <div ref={makeInert} className="a2ui-modal-trigger-content">{trigger}</div>}
         </div>
       ) : null}
       {overlay && panel ? createPortal(overlay, panel) : overlay}
