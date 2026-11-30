@@ -144,6 +144,13 @@ describe('buildOutline', () => {
       expect(lines[4]).toMatch(/value="x{39}…"/);
     });
 
+    it('lists contenteditable elements as fields', () => {
+      html(`<div contenteditable="true" aria-label="Bio">Hi there</div><div contenteditable="false">no</div>`);
+      const { items } = buildOutline();
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({ kind: 'field', label: 'Bio', detail: 'contenteditable', value: 'value="Hi there"' });
+    });
+
     it('lists at most 12 select options', () => {
       const opts = Array.from({ length: 20 }, (_, i) => `<option>o${i}</option>`).join('');
       html(`<select aria-label="S">${opts}</select>`);

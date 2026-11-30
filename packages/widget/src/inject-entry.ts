@@ -1,8 +1,9 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import { createPageActions, type PageActionDeps, type PageActionsConfig } from './page/actions';
 
-interface HostAction {
+export interface HostAction {
   name: string;
   description: string;
   parameters: {
@@ -13,6 +14,9 @@ interface HostAction {
     };
   };
   handler: (params: any) => Promise<any> | any;
+  /** The page element this action works on, so the agent cursor can point at it:
+   *  a selector, or a function of the action's arguments. */
+  target?: string | ((params: any) => Element | string | null | undefined);
 }
 
 interface HostMessageHandler {
@@ -40,6 +44,9 @@ export interface BSquareAssistantConfig {
   uiActions?: 'direct' | 'agent';
   onHostMessage?: (data: any) => void;
   hostActions?: HostAction[];
+  /** Built-in page actions (read, highlight, scroll, fill, click). `true` enables the
+   *  read-only ones; name `fill_field` / `click_element` to allow them. */
+  pageActions?: PageActionsConfig;
   hostMessageHandlers?: HostMessageHandler[];
 }
 
@@ -57,6 +64,8 @@ class BSquareAssistant {
   private hostMessageHandlers: Map<string, (data: any) => void> = new Map();
   private hostActions: Map<string, HostAction> = new Map();
   private isDestroyed: boolean = false;
+  /** Passed to the built-in page actions; the cursor fills `highlight` in later. */
+  private pageActionDeps: PageActionDeps = {};
 
   constructor(config: BSquareAssistantConfig = {}) {
     this.config = {
@@ -65,6 +74,14 @@ class BSquareAssistant {
       containerId: 'bsquare-container',
       ...config
     };
+
+    // Built-in page actions go first, so a user action with the same name replaces them.
+    // They must be in the map before mount(), which hands the list to React once.
+    if (this.config.pageActions) {
+      createPageActions(this.config.pageActions, this.pageActionDeps).forEach(action => {
+        this.hostActions.set(action.name, action);
+      });
+    }
 
     // Register host actions
     if (this.config.hostActions) {

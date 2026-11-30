@@ -54,6 +54,45 @@ describe('BSquareAssistant', () => {
     expect(assistant.getAvailableHostActions()).toEqual(['navigate', 'notify']);
   });
 
+  it('registers no page actions by default', () => {
+    expect(new BSquareAssistant().getAvailableHostActions()).toEqual([]);
+    expect(new BSquareAssistant({ pageActions: false }).getAvailableHostActions()).toEqual([]);
+  });
+
+  it('registers all five built-in page actions when pageActions is set, before mount', () => {
+    const assistant = new BSquareAssistant({ pageActions: true });
+    expect(assistant.getAvailableHostActions()).toEqual([
+      'read_page',
+      'highlight_element',
+      'scroll_to_element',
+      'fill_field',
+      'click_element',
+    ]);
+  });
+
+  it('rejects unknown page action names at construction', () => {
+    expect(() => new BSquareAssistant({ pageActions: ['nope'] as any })).toThrow(/Valid names/);
+  });
+
+  it('lets a user host action replace a built-in with the same name', async () => {
+    const handler = vi.fn(async () => ({ mine: true }));
+    const assistant = new BSquareAssistant({ pageActions: true, hostActions: [action('read_page', handler)] });
+    expect(assistant.getAvailableHostActions().filter((n) => n === 'read_page')).toHaveLength(1);
+    await mount(assistant);
+    await expect((assistant as any).executeHostAction('read_page', {})).resolves.toEqual({ mine: true });
+  });
+
+  it('runs a built-in page action through executeHostAction', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<h1 id="t">Hello</h1>');
+    const assistant = new BSquareAssistant({ pageActions: true });
+    await mount(assistant);
+    const result = await (assistant as any).executeHostAction('read_page', {});
+    expect(result.outline).toContain('heading(1) "Hello"');
+    await expect((assistant as any).executeHostAction('click_element', { target: 'x' })).rejects.toThrow(
+      'click_element is not enabled on this page',
+    );
+  });
+
   it('mounts into a shadow root and injects styles + brand fonts', async () => {
     const assistant = new BSquareAssistant();
     await mount(assistant);
