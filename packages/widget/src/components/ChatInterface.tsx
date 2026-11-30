@@ -273,6 +273,11 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ apiUrl, sessionId, theme 
               if (message.role === 'assistant' && (!message.content || message.content.trim() === '') && (message as any).tool_calls) {
                 return false;
               }
+              // Skip whitespace-only agent text (some models emit "\n" before a tool call).
+              // It stays in the history; it just isn't drawn as an empty bubble.
+              if (message.role === 'assistant' && !message.uiBlock && !message.error && (!message.content || message.content.trim() === '')) {
+                return false;
+              }
               return true;
             })
             .map((message) => {

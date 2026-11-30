@@ -34,6 +34,22 @@ beforeEach(() => {
 });
 
 describe('ChatInterface', () => {
+  it('does not render an empty bubble for whitespace-only agent text', async () => {
+    installFetch([
+      { type: 'TEXT_MESSAGE_START', messageId: 'm1' },
+      { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm1', delta: '\n' },
+      { type: 'TEXT_MESSAGE_END', messageId: 'm1' },
+      { type: 'RUN_FINISHED' },
+    ]);
+    const { container } = render(<ChatInterface apiUrl="http://x" />);
+    const input = container.querySelector('input') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'hi' } });
+    fireEvent.click(screen.getByTitle('Send Message'));
+    await waitFor(() => expect(container.querySelector('.bsquare-widget-message.user')).toBeTruthy());
+    await waitFor(() => expect(container.querySelector('.typing-indicator')).toBeNull());
+    expect(container.querySelectorAll('.bsquare-widget-message.assistant')).toHaveLength(0);
+  });
+
   it('shows the default welcome message and agent name', () => {
     render(<ChatInterface apiUrl="http://x" />);
     expect(screen.getByText('Assistant')).toBeTruthy();
