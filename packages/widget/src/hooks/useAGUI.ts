@@ -1,16 +1,54 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { getSessionManager, StoredMessage } from '../utils/sessionManager';
+import {
+  A2UI_EVENT_NAME,
+  A2UIAction,
+  SurfaceState,
+  extractMessages,
+  formatActionMessage,
+  setAtPointer,
+  toSurfaceOp,
+} from '../a2ui/surface';
 
-interface Message {
+export interface Message {
   role: 'user' | 'assistant' | 'tool';
   content: string;
   message_id: string;
   toolName?: string;
-  uiBlock?: {
-    type: 'chart';
-    spec: any;
-  };
+  /** Text shown in the chat instead of `content` (e.g. for A2UI action messages). */
+  display?: string;
+  uiBlock?:
+    | { type: 'chart'; spec: any }
+    | { type: 'a2ui'; surface: SurfaceState };
+}
+
+const isA2UIMessage = (m: Message) => m.uiBlock?.type === 'a2ui';
+
+/** Apply A2UI server messages to the chat: each surface lives in its own message. */
+export function applyA2UIMessages(prev: Message[], payload: any, newId: () => string = uuidv4): Message[] {
+  let next = prev;
+  for (const raw of extractMessages(payload)) {
+    const op = toSurfaceOp(raw);
+    if (!op) continue;
+    if (op.op === 'create') {
+      const exists = next.some(m => isA2UIMessage(m) && (m.uiBlock as any).surface.surfaceId === op.surface.surfaceId);
+      if (exists) {
+        console.warn('[a2ui] createSurface for existing surface ignored:', op.surface.surfaceId);
+        continue;
+      }
+      next = [...next, { role: 'assistant', content: '', message_id: newId(), uiBlock: { type: 'a2ui', surface: op.surface } }];
+    } else if (op.op === 'update') {
+      next = next.map(m =>
+        isA2UIMessage(m) && (m.uiBlock as any).surface.surfaceId === op.surfaceId
+          ? { ...m, uiBlock: { type: 'a2ui', surface: op.update((m.uiBlock as any).surface) } }
+          : m,
+      );
+    } else {
+      next = next.filter(m => !(isA2UIMessage(m) && (m.uiBlock as any).surface.surfaceId === op.surfaceId));
+    }
+  }
+  return next;
 }
 
 interface RunAgentInput {
@@ -56,18 +94,20 @@ export const useAGUI = (apiUrl: string, apiToken?: string, tenantId?: string, ho
     }
   }, [messages, sessionRestored]);
 
-  const sendMessage = useCallback(async (content: string) => {
+  const sendMessage = useCallback(async (content: string, opts?: { display?: string }) => {
     const userMessage: Message = {
       role: 'user',
       content,
-      message_id: uuidv4()
+      message_id: uuidv4(),
+      ...(opts?.display ? { display: opts.display } : {})
     };
 
     setMessages(prev => [...prev, userMessage]);
     setIsLoading(true);
 
     try {
-      const aguiMessages = [...messages, userMessage].map(msg => {
+      // A2UI surfaces are client-side UI state, not conversation turns.
+      const aguiMessages = [...messages, userMessage].filter(msg => !isA2UIMessage(msg)).map(msg => {
         const aguiMsg: any = {
           role: msg.role as 'user' | 'assistant' | 'tool',
           content: msg.content,
@@ -451,6 +491,11 @@ export const useAGUI = (apiUrl: string, apiToken?: string, tenantId?: string, ho
                 }
               }
               
+              // A2UI surfaces streamed by backend tools (bsquare_host.a2ui.render_surface)
+              if (eventData.type === 'CUSTOM' && eventData.name === A2UI_EVENT_NAME) {
+                setMessages(prev => applyA2UIMessages(prev, eventData.value));
+              }
+
               if (eventData.type === 'TEXT_MESSAGE_START') {
                 currentMessageId = eventData.messageId || uuidv4();
                 assistantMessage = '';
@@ -476,6 +521,23 @@ export const useAGUI = (apiUrl: string, apiToken?: string, tenantId?: string, ho
     }
   }, [apiUrl, apiToken, tenantId, messages]);
 
+  // A surface button fired an event action: hand it to the agent as a user turn.
+  const sendA2UIAction = useCallback((action: A2UIAction, label?: string) => {
+    const surfaceMsg = messages.find(m => isA2UIMessage(m) && (m.uiBlock as any).surface.surfaceId === action.surfaceId);
+    const surface = surfaceMsg ? (surfaceMsg.uiBlock as any).surface as SurfaceState : undefined;
+    const content = formatActionMessage(action, surface?.sendDataModel ? surface.dataModel : undefined);
+    return sendMessage(content, { display: label || action.name });
+  }, [sendMessage, messages]);
+
+  // Two-way binding: input components write to their surface's data model locally.
+  const updateSurfaceData = useCallback((surfaceId: string, path: string, value: any) => {
+    setMessages(prev => prev.map(m => {
+      if (!isA2UIMessage(m) || (m.uiBlock as any).surface.surfaceId !== surfaceId) return m;
+      const surface = (m.uiBlock as any).surface as SurfaceState;
+      return { ...m, uiBlock: { type: 'a2ui', surface: { ...surface, dataModel: setAtPointer(surface.dataModel, path, value) } } };
+    }));
+  }, []);
+
   const clearSession = useCallback(() => {
     sessionManager.clearSession();
     setMessages([]);
@@ -495,6 +557,8 @@ export const useAGUI = (apiUrl: string, apiToken?: string, tenantId?: string, ho
   return {
     messages,
     sendMessage,
+    sendA2UIAction,
+    updateSurfaceData,
     isLoading,
     clearSession,
     startNewSession,

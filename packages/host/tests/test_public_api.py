@@ -8,5 +8,6 @@ def test_public_api_exports():
         "get_coordination_stats",
         "mount_agent_app",
         "AgentState",
+        "a2ui",
     ):
         assert hasattr(bsquare_host, name), f"missing export: {name}"
