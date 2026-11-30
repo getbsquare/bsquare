@@ -130,8 +130,9 @@ above `max` shows `max`, and a date that isn't ISO 8601 shows an empty field.
 
 `date_time_input` accepts `YYYY-MM-DD`, `HH:MM` (optionally with seconds and
 a fraction), or a date and a time joined by `T` or a space. It shows the date
-and time as written and ignores a `Z` or offset suffix. Anything else, including
-a date that doesn't exist like `2026-02-31`, shows an empty field; an invalid
+and time as written and ignores a `Z` or offset suffix (an offset must be
+within ±14:00). Anything else, including a date that doesn't exist like
+`2026-02-31` or a year outside 0001–9999, shows an empty field; an invalid
 `min` or `max` is dropped. It writes back what the browser's picker returns:
 `2026-12-01`, `14:30` or `2026-12-01T14:30`.
 
