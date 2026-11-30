@@ -223,7 +223,7 @@ created. Your own `hostActions` win over a built-in with the same name.
   - **A button-like input** (`submit`, `button`, `reset`, `image`): its label only.
   - **Anything in a private section** (see below): `(private)`.
 - Elements with `contenteditable` are listed as one field (`field(contenteditable)`). Their value is the visible text, and the headings or links inside them aren't listed separately. `fill_field` sets their text.
-- A dropdown lists its options by their visible labels. Hidden options, and options marked `data-bsquare-ignore` or `data-bsquare-private`, are left out and can't be picked.
+- A dropdown lists its options by their visible labels. Disabled and hidden options (including ones in a disabled or hidden `<optgroup>`, under `inert` or `aria-hidden="true"`, or styled `display: none` / `visibility: hidden`), and options marked `data-bsquare-ignore` or `data-bsquare-private`, are left out and can't be picked.
 
 ### Mark up your page (optional)
 
