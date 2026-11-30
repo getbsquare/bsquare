@@ -282,6 +282,18 @@ describe('A2UISurface Modal', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it.skip('closes the dialog after a Button inside it fires an event action (R2)', () => {
+    const onAction = vi.fn();
+    render(<A2UISurface surface={modalSurface()} onAction={onAction} />);
+    const trigger = screen.getByRole('button', { name: 'Details' });
+    fireEvent.click(trigger);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Got it' }));
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(onAction.mock.calls[0][0].name).toBe('ack');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it('closes on Escape and on a backdrop click, but not on a click inside', () => {
     render(<A2UISurface surface={modalSurface()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
@@ -488,3 +500,58 @@ describe('A2UISurface Stepper (BSquare extension)', () => {
     expect(onAction.mock.calls[1][0].context).toEqual({ product: 'Tent', quantity: 1 });
   });
 });
+
+// ---- Fix round 1 (review findings) ------------------------------------------
+
+describe('fix round 1: R1 labelOf cycles', () => {
+  it('renders a Modal whose trigger is a self-referencing Row quickly', () => {
+    const surface = surfaceOf([
+      { id: 'root', component: 'Modal', trigger: 'loop', content: 'ok' },
+      { id: 'loop', component: 'Row', children: ['loop', 'loop', 'loop'] },
+      { id: 'ok', component: 'Text', text: 'fine' },
+    ]);
+    const t0 = performance.now();
+    render(<A2UISurface surface={surface} />);
+    expect(performance.now() - t0).toBeLessThan(100);
+  });
+
+  it('labels a clicked button whose subtree is cyclic without hanging', () => {
+    const onAction = vi.fn();
+    render(<A2UISurface onAction={onAction} surface={surfaceOf([
+      { id: 'root', component: 'Button', child: 'row', action: { event: { name: 'go' } } },
+      { id: 'row', component: 'Row', children: ['t', 'row', 'row', 'row'] },
+      { id: 't', component: 'Text', text: 'Go' },
+    ])} />);
+    const t0 = performance.now();
+    fireEvent.click(screen.getByRole('button'));
+    expect(performance.now() - t0).toBeLessThan(100);
+    expect(onAction.mock.calls[0][1]).toBe('Go');
+  });
+});
+
+const modalWith = (content: any[], trigger: any = { id: 'open', component: 'Button', child: 'open_label', action: { event: { name: 'details' } } }) => surfaceOf([
+  { id: 'root', component: 'Modal', trigger: trigger.id, content: 'body' },
+  trigger,
+  { id: 'open_label', component: 'Text', text: 'Details' },
+  ...content,
+]);
+
+/** Mount the surface inside a fake widget panel with a header and an input (like ChatInterface). */
+function mountInPanel(surface: SurfaceState, props: any = {}) {
+  const panel = document.createElement('div');
+  panel.className = 'bsquare-widget-container';
+  const header = document.createElement('div');
+  header.className = 'bsquare-widget-header';
+  const already = document.createElement('div');
+  already.setAttribute('inert', '');
+  const chat = document.createElement('div');
+  const input = document.createElement('input');
+  input.setAttribute('aria-label', 'Message');
+  const mount = document.createElement('div');
+  chat.append(mount, input);
+  panel.append(header, already, chat);
+  document.body.appendChild(panel);
+  const r = render(<A2UISurface surface={surface} {...props} />, { container: mount as any });
+  return { ...r, panel, header, already, chat, input, cleanup: () => { r.unmount(); panel.remove(); } };
+}
+

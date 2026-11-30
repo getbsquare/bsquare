@@ -37,12 +37,14 @@ export const A2UISurface: React.FC<A2UISurfaceProps> = ({ surface, onAction, onD
   const dyn = (v: any, scope?: string) => resolveDynamic(v, dataModel, scope);
 
   // Plain-text label of a component subtree (used to describe a clicked button in the chat).
-  const labelOf = (id: string, scope?: string, depth = 0): string => {
-    const c = components[id];
-    if (!c || depth > MAX_DEPTH) return '';
+  // Each id is visited at most once, so cyclic or heavily shared subtrees cost O(n), not O(k^depth).
+  const labelOf = (id: string, scope?: string, depth = 0, seen: Set<string> = new Set()): string => {
+    const c = typeof id === 'string' ? components[id] : undefined;
+    if (!c || depth > MAX_DEPTH || seen.has(id)) return '';
+    seen.add(id);
     if (c.component === 'Text') return String(dyn(c.text, scope) ?? '');
-    if (typeof c.child === 'string') return labelOf(c.child, scope, depth + 1);
-    if (Array.isArray(c.children)) return c.children.map((k: string) => labelOf(k, scope, depth + 1)).filter(Boolean).join(' ');
+    if (typeof c.child === 'string') return labelOf(c.child, scope, depth + 1, seen);
+    if (Array.isArray(c.children)) return c.children.map((k: string) => labelOf(k, scope, depth + 1, seen)).filter(Boolean).join(' ');
     return '';
   };
 
