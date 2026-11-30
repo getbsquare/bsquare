@@ -787,16 +787,24 @@ class BSquareAssistant {
 .a2ui-slider input[type='range'] { width: 100%; padding: 0; border: none; background: transparent; cursor: pointer; }
 .a2ui-slider input[type='range']:disabled { cursor: default; opacity: 0.6; }
 .a2ui-tabs { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.a2ui-tablist { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--border-primary); }
+/* The tab list scrolls sideways, so tabs must fit its box exactly: no negative margin (that
+   overflowed by 1px vertically) and an inset focus ring (an outset one was clipped). */
+.a2ui-tablist {
+  display: flex; gap: 2px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  border-bottom: 1px solid var(--border-primary);
+}
+.a2ui-tablist::-webkit-scrollbar { display: none; }
 .a2ui-tab {
-  font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; white-space: nowrap;
-  padding: 6px 10px; margin-bottom: -1px; border: none; border-bottom: 2px solid transparent;
-  background: transparent; color: var(--text-secondary); border-radius: var(--radius-md) var(--radius-md) 0 0;
+  flex: 0 0 auto; font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; white-space: nowrap;
+  padding: 6px 10px; border: none; background: transparent; color: var(--text-secondary);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
 }
 .a2ui-tab:hover { color: var(--text-primary); background: var(--accent-soft); }
-.a2ui-tab[aria-selected='true'] { color: var(--text-primary); border-bottom-color: var(--accent-primary); }
+.a2ui-tab[aria-selected='true'] { color: var(--text-primary); box-shadow: inset 0 -2px 0 var(--accent-primary); }
+.a2ui-tab:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
 .a2ui-tabpanel { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.a2ui-tab:focus-visible, .a2ui-tabpanel:focus-visible, .a2ui-modal-trigger:focus-visible, .a2ui-modal-close:focus-visible,
+.a2ui-tabpanel[hidden] { display: none; }
+.a2ui-tabpanel:focus-visible, .a2ui-modal-trigger:focus-visible, .a2ui-modal-close:focus-visible,
 .a2ui-carousel-button:focus-visible, .a2ui-modal:focus-visible {
   outline: 2px solid var(--accent-primary); outline-offset: 2px;
 }

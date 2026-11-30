@@ -47,10 +47,14 @@ export interface TabsProps {
   style?: React.CSSProperties;
 }
 
-export const A2UITabs: React.FC<TabsProps> = ({ titles, renderPanel, style }) => {
+/** Tabs beyond this many are not rendered (a narrow panel can't show them anyway). */
+export const MAX_TABS = 20;
+
+export const A2UITabs: React.FC<TabsProps> = ({ titles: allTitles, renderPanel, style }) => {
   const base = useId();
   const [active, setActive] = useState(0);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const titles = allTitles.slice(0, MAX_TABS);
   const count = titles.length;
   if (count === 0) return null;
   const current = Math.min(active, count - 1); // tabs can shrink while streaming
@@ -71,16 +75,19 @@ export const A2UITabs: React.FC<TabsProps> = ({ titles, renderPanel, style }) =>
       <div role="tablist" className="a2ui-tablist" onKeyDown={onKeyDown}>
         {titles.map((title, i) => (
           <button key={i} ref={el => { tabRefs.current[i] = el; }} type="button" role="tab"
-            id={`${base}-tab-${i}`} aria-controls={i === current ? `${base}-panel` : undefined} aria-selected={i === current}
+            id={`${base}-tab-${i}`} aria-controls={`${base}-panel-${i}`} aria-selected={i === current}
             tabIndex={i === current ? 0 : -1} className="a2ui-tab" onClick={() => setActive(i)}>
             {title}
           </button>
         ))}
       </div>
-      <div role="tabpanel" id={`${base}-panel`} aria-labelledby={`${base}-tab-${current}`}
-        tabIndex={0} className="a2ui-tabpanel">
-        {renderPanel(current)}
-      </div>
+      {/* One panel per tab so every aria-controls resolves; only the active one has content. */}
+      {titles.map((_, i) => (
+        <div key={i} role="tabpanel" id={`${base}-panel-${i}`} aria-labelledby={`${base}-tab-${i}`}
+          hidden={i !== current} tabIndex={0} className="a2ui-tabpanel">
+          {i === current ? renderPanel(i) : null}
+        </div>
+      ))}
     </div>
   );
 };
