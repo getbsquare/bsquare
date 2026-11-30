@@ -62,16 +62,22 @@ def _format_read_page(result: Dict[str, Any]) -> str:
     else:
         lines.append("(nothing readable on the page)")
     if result.get("truncated"):
-        lines.append("The list was cut off. Read a specific element, or scroll, to see more.")
+        # The outline is in document order whatever the scroll position, so scrolling won't help.
+        listed = len((result.get("outline") or "").splitlines())
+        lines.append(f"The list was cut off after {listed} items. Call read_page with a target to read one section.")
     return "\n".join(lines)
 
 
-def register(agent: Any, actions: Optional[Sequence[str]] = None, *, timeout: float = 5.0) -> List[str]:
+def register(agent: Any, actions: Optional[Sequence[str]] = None, *, timeout: float = 10.0) -> List[str]:
     """Add page tools to a PydanticAI agent and return the names registered.
 
     ``actions`` defaults to ``DEFAULT_PAGE_TOOLS`` (read, highlight, scroll). Use
     the same list as ``pageActions`` in the browser: the widget refuses actions
     it was not asked to enable.
+
+    ``timeout`` is per call. When the model calls several page tools at once, their
+    timeouts all start together, but the browser runs them one after another (each
+    with a short cursor glide), so the default leaves room for a batch.
     """
     names = list(DEFAULT_PAGE_TOOLS if actions is None else actions)
     unknown = [n for n in names if n not in PAGE_TOOL_NAMES]
