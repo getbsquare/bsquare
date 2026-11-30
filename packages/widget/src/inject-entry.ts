@@ -815,6 +815,8 @@ class BSquareAssistant {
 }
 .a2ui-modal-trigger { display: flex; flex-direction: column; min-width: 0; }
 .a2ui-modal-trigger[role='button'] { cursor: pointer; border-radius: var(--radius-md); }
+/* A non-Button trigger's own content is inert: clicks fall through to the wrapper (the one control). */
+.a2ui-modal-trigger-content { display: flex; flex-direction: column; min-width: 0; pointer-events: none; }
 /* Modal: anchored to the chat panel (.bsquare-widget-container), never the host page */
 .a2ui-modal-overlay {
   position: absolute; inset: 0; z-index: 1100; display: flex; align-items: center; justify-content: center;
