@@ -1,4 +1,5 @@
-// A2UI input components (basic catalog ChoicePicker, Slider, DateTimeInput).
+// A2UI input components: basic catalog ChoicePicker, Slider, DateTimeInput, and the
+// BSquare extensions Rating (read-only stars) and Stepper (− value +).
 // Plain React components: A2UISurface resolves bindings and passes plain values.
 // `onChange` is undefined when the value is a literal (unbound): the control is then read-only.
 // Bad input (wrong type, out of range, unparseable date) is clamped or ignored, never thrown.
@@ -163,3 +164,82 @@ export const A2UIDateTimeInput: React.FC<DateTimeInputProps> = ({ label, kind, v
       onChange={e => onChange?.(e.target.value)} />
   </label>
 );
+
+// ---- Rating (BSquare extension) ---------------------------------------------
+
+const MAX_STARS = 10;
+
+export interface RatingProps {
+  value: unknown;
+  max?: unknown;
+  count?: unknown;
+  style?: React.CSSProperties;
+}
+
+/** Read-only stars with half-star precision. A non-numeric value renders nothing. */
+export const A2UIRating: React.FC<RatingProps> = ({ value, max, count, style }) => {
+  const raw = toNumber(value);
+  if (raw === undefined) return null;
+  const m = toNumber(max);
+  const top = m !== undefined && m >= 1 ? Math.min(MAX_STARS, Math.round(m)) : 5;
+  const v = clamp(raw, 0, top);
+  const halves = Math.round(v * 2);
+  const n = toNumber(count);
+  const spoken = Number(v.toFixed(1));
+
+  return (
+    <span className="a2ui-rating" style={style}>
+      <span role="img" aria-label={`${spoken} out of ${top}`} className="a2ui-stars">
+        {Array.from({ length: top }, (_, i) => {
+          const kind = halves >= (i + 1) * 2 ? 'full' : halves === i * 2 + 1 ? 'half' : 'empty';
+          return <span key={i} className={`a2ui-star a2ui-star-${kind}`} aria-hidden="true">★</span>;
+        })}
+      </span>
+      {n !== undefined ? <span className="a2ui-rating-count">({n})</span> : null}
+    </span>
+  );
+};
+
+// ---- Stepper (BSquare extension) --------------------------------------------
+
+export interface StepperProps {
+  label?: string;
+  value: unknown;
+  min?: unknown;
+  max?: unknown;
+  step?: unknown;
+  onChange?: (value: number) => void;
+  style?: React.CSSProperties;
+}
+
+const decimals = (n: number) => (String(n).split('.')[1] || '').length;
+
+/** − value + around a bound number (a quantity). min defaults to 1, step to 1. */
+export const A2UIStepper: React.FC<StepperProps> = ({ label, value, min, max, step, onChange, style }) => {
+  const labelId = useId();
+  const lo = toNumber(min) ?? 1;
+  const hiRaw = toNumber(max);
+  const hi = hiRaw === undefined ? Infinity : Math.max(lo, hiRaw);
+  const s = toNumber(step);
+  const inc = s !== undefined && s > 0 ? s : 1;
+  const current = clamp(toNumber(value) ?? lo, lo, hi);
+  const places = Math.max(decimals(inc), decimals(lo));
+  const move = (dir: 1 | -1) => {
+    const next = clamp(Number((current + dir * inc).toFixed(places)), lo, hi);
+    if (next !== current) onChange?.(next);
+  };
+
+  return (
+    <div role="group" className="a2ui-stepper" style={style}
+      {...(label ? { 'aria-labelledby': labelId } : { 'aria-label': 'Quantity' })}>
+      {label ? <span id={labelId} className="a2ui-field-label">{label}</span> : null}
+      <div className="a2ui-stepper-controls">
+        <button type="button" className="a2ui-stepper-button" aria-label="Decrease"
+          disabled={!onChange || current <= lo} onClick={() => move(-1)}>−</button>
+        <output className="a2ui-stepper-value" aria-live="polite">{current}</output>
+        <button type="button" className="a2ui-stepper-button" aria-label="Increase"
+          disabled={!onChange || current >= hi} onClick={() => move(1)}>+</button>
+      </div>
+    </div>
+  );
+};

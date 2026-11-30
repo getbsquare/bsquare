@@ -1,9 +1,9 @@
-// Minimal React renderer for the A2UI v0.9.x basic catalog (+ BSquare's `Chart`).
+// Minimal React renderer for the A2UI v0.9.x basic catalog (+ BSquare's `Chart`, `Rating`, `Stepper`).
 // Unknown components render nothing; missing child ids are tolerated (streaming).
 import React from 'react';
 import InlineChart from '../components/InlineChart';
 import { A2UICarousel, A2UIModal, A2UITabs } from './A2UIContainers';
-import { A2UIChoicePicker, A2UIDateTimeInput, A2UISlider, dateTimeKind, normalizeOptions, toStringList } from './A2UIInputs';
+import { A2UIChoicePicker, A2UIDateTimeInput, A2UIRating, A2UISlider, A2UIStepper, dateTimeKind, normalizeOptions, toStringList } from './A2UIInputs';
 import {
   A2UIAction,
   A2UIComponent,
@@ -208,6 +208,14 @@ export const A2UISurface: React.FC<A2UISurfaceProps> = ({ surface, onAction, onD
         const spec = isBinding(c.spec) ? dyn(c.spec, scope) : c.spec;
         return spec ? <div key={key} className="a2ui-chart" style={style}><InlineChart spec={spec} /></div> : null;
       }
+      // BSquare extensions: read-only star rating and a − value + quantity stepper.
+      case 'Rating':
+        return <A2UIRating key={key} style={style} value={dyn(c.value, scope)} max={dyn(c.max, scope)} count={dyn(c.count, scope)} />;
+      case 'Stepper':
+        return (
+          <A2UIStepper key={key} style={style} label={str(c.label, scope)} value={dyn(c.value, scope)}
+            min={dyn(c.min, scope)} max={dyn(c.max, scope)} step={dyn(c.step, scope)} onChange={writerFor(c.value, scope)} />
+        );
       default:
         console.warn('[a2ui] unsupported component:', c.component);
         return null;
