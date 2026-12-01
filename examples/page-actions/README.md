@@ -22,6 +22,8 @@ page_tools.register(agent, ["read_page", "highlight_element", "scroll_to_element
 
 Everything the agent knows about cabins, prices and policies comes from the page.
 
+**Live:** https://page-actions-demo.getbsquare.com/
+
 ## Run it locally
 
 ```bash
